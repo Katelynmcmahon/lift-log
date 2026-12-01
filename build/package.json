@@ -1,0 +1,8 @@
+{
+  "name": "lift-log-build",
+  "private": true,
+  "description": "Bundles the Firebase SDK into ../firebase-bundle.js (run: npm run build)",
+  "scripts": { "build": "esbuild entry.js --bundle --minify --format=iife --global-name=FB --outfile=../firebase-bundle.js" },
+  "dependencies": { "firebase": "^12.0.0" },
+  "devDependencies": { "esbuild": "^0.25.0" }
+}

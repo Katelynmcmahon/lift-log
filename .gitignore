@@ -2,3 +2,4 @@ workout-tracker.md
 lift-log-*.json
 *.env
 credentials*
+build/node_modules/

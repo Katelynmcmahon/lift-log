@@ -89,9 +89,14 @@ function load(){
   return {v:1,exercises:[],workouts:[],sessions:[]};
 }
 let db=load();
-function save(){
+function persistLocal(){
   try{localStorage.setItem(KEY,JSON.stringify(db));return true}
   catch(e){alert('Could not save data! Storage may be full or blocked. Export a backup now.');return false}
+}
+function save(){
+  const ok=persistLocal();
+  if(ok&&window.Sync)Sync.changed();   // sync.js mirrors changes to the cloud when signed in
+  return ok;
 }
 function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
@@ -167,7 +172,7 @@ function vWorkouts(){
   const draft=readDraft();
   if(draft)h+=`<div class="banner"><b>Unfinished workout:</b> ${esc(draft.name)} (${fmtDate(draft.date)})
     <div class="row"><button class="btn primary sm" data-act="resume">Resume</button><button class="btn sm" data-act="discard">Discard</button></div></div>`;
-  h+=backupBanner();
+  h+=(window.Sync?Sync.banner():'')+backupBanner();
   h+=`<div class="card"><h2>Today’s workout</h2><div class="muted">Start empty and pick whichever exercises you do, as you go.</div>
     <button class="btn primary block" style="margin-top:12px" data-act="quick">Start workout</button></div>`;
   if(db.workouts.length)h+=`<div class="muted" style="margin:16px 2px 8px">Saved routines (optional)</div>`;
@@ -215,13 +220,13 @@ function backupBanner(){
 }
 function vBackup(){
   const last=Number(lsGet(EXPORTED));
-  return `<div class="card"><h2>Backup</h2>
-    <p class="muted">Your data is stored only on this phone. Export a file now and then (save it to Files / iCloud Drive) so you can restore it if you lose or reset the phone.</p>
+  return (window.Sync?Sync.card():'')+`<div class="card"><h2>Backup file</h2>
+    <p class="muted">Your data is stored on this device${window.Sync&&Sync.isSignedIn()?' and synced to your cloud account':' only'}. Export a file now and then (save it to Files / iCloud Drive) so you can restore it if you lose or reset the phone.</p>
     <p class="muted">${db.sessions.length} workouts logged · ${db.exercises.length} exercises · ${db.workouts.length} saved workouts<br>
     Last export: ${last?new Date(last).toLocaleString():'never'}</p>
     <button class="btn primary block" data-act="export">Export data</button></div>
     <div class="card"><h2>Restore</h2>
-    <p class="muted">Import a previously exported file. This replaces everything currently in the app.</p>
+    <p class="muted">Import a previously exported file. This replaces everything currently in the app${window.Sync&&Sync.isSignedIn()?', <b>including your synced cloud data</b>':''}.</p>
     <input type="file" id="importfile" accept=".json,application/json" style="display:none">
     <button class="btn block" data-act="import">Import data…</button></div>`;
 }
@@ -367,7 +372,7 @@ function vExercise(){
 
 /* ---------- render ---------- */
 function tabbar(){
-  const t=[['workouts','Workouts'],['history','History'],['exercises','Exercises'],['backup','Backup']];
+  const t=[['workouts','Workouts'],['history','History'],['exercises','Exercises'],['backup','Sync']];
   return `<nav class="tabbar">${t.map(([k,l])=>`<button class="${tab===k?'on':''}" data-act="tabto" data-t="${k}">${l}</button>`).join('')}</nav>`;
 }
 function render(){
@@ -376,7 +381,7 @@ function render(){
   else if(view&&view.name==='session')h=vSession();
   else if(view&&view.name==='exercise')h=vExercise();
   else{
-    const titles={workouts:'Workouts',history:'History',exercises:'Exercises',backup:'Backup'};
+    const titles={workouts:'Workouts',history:'History',exercises:'Exercises',backup:'Sync & backup'};
     const body={workouts:vWorkouts,history:vHistory,exercises:vExercises,backup:vBackup}[tab]();
     h=header(titles[tab],false)+`<main>${body}</main>`+tabbar();
   }
@@ -532,7 +537,8 @@ document.addEventListener('change',e=>{
       try{
         const d=JSON.parse(r.result);
         if(!d||!Array.isArray(d.exercises)||!Array.isArray(d.workouts)||!Array.isArray(d.sessions))throw 0;
-        if(!confirm(`Replace ALL current data with this file (${d.sessions.length} workouts logged)?`))return;
+        const cloud=window.Sync&&Sync.isSignedIn()?' This will also replace your synced cloud data.':'';
+        if(!confirm(`Replace ALL current data with this file (${d.sessions.length} workouts logged)?${cloud}`))return;
         db=d;save();lsDel(DRAFT);toast('Data imported');render();
       }catch(err){alert('That file doesn’t look like a Lift Log export.')}
     };
@@ -549,5 +555,7 @@ document.addEventListener('change',e=>{
 render();
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 </script>
+<script src="firebase-bundle.js"></script>
+<script src="sync.js"></script>
 </body>
 </html>
