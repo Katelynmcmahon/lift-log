@@ -168,14 +168,16 @@ function vWorkouts(){
   if(draft)h+=`<div class="banner"><b>Unfinished workout:</b> ${esc(draft.name)} (${fmtDate(draft.date)})
     <div class="row"><button class="btn primary sm" data-act="resume">Resume</button><button class="btn sm" data-act="discard">Discard</button></div></div>`;
   h+=backupBanner();
-  if(!db.workouts.length)h+=`<div class="empty">No workouts yet.<br>Create one to get started.</div>`;
+  h+=`<div class="card"><h2>Today’s workout</h2><div class="muted">Start empty and pick whichever exercises you do, as you go.</div>
+    <button class="btn primary block" style="margin-top:12px" data-act="quick">Start workout</button></div>`;
+  if(db.workouts.length)h+=`<div class="muted" style="margin:16px 2px 8px">Saved routines (optional)</div>`;
   for(const w of db.workouts){
     const names=w.items.map(i=>exById(i.exId)).filter(Boolean).map(e=>esc(e.name)).join(', ');
     h+=`<div class="card"><h2>${esc(w.name)}</h2><div class="muted">${names||'No exercises'}</div>
       <div class="row" style="margin-top:12px"><button class="btn primary grow" data-act="start" data-id="${w.id}">Start workout</button>
       <button class="btn" data-act="wedit" data-id="${w.id}">Edit</button></div></div>`;
   }
-  h+=`<button class="btn block" data-act="wnew">＋ New workout</button>`;
+  h+=`<button class="btn block" data-act="wnew">＋ New saved routine</button>`;
   return h;
 }
 function vHistory(){
@@ -193,8 +195,9 @@ function topValue(ex,sets){
   const v=vals.filter(x=>x!=null);return v.length?Math.max(...v):null;
 }
 function vExercises(){
-  if(!db.exercises.length)return `<div class="empty">Exercises you add to workouts will appear here.<br>Tap one to see its progress graph.</div>`;
-  return `<div class="card">`+db.exercises.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(ex=>{
+  const add=nx?exerciseAdder():`<button class="btn block" style="margin-bottom:12px" data-act="nxnew">＋ New exercise</button>`;
+  if(!db.exercises.length)return add+`<div class="empty">Add the exercises you can do at your gym.<br>Tap one later to see its progress graph.</div>`;
+  return add+`<div class="card">`+db.exercises.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(ex=>{
     const last=lastPerf(ex.id);const n=db.sessions.filter(s=>s.entries.some(e=>e.exId===ex.id)).length;
     const lv=last?topValue(ex,last.sets):null;
     const suffix=ex.unit==='bw'?' reps':(ex.unit==='kg'?' kg':' '+(ex.label||''));
@@ -261,10 +264,10 @@ function vSession(){
       ${rows}
       <button class="btn sm" style="margin-top:10px" data-act="saddset" data-e="${i}">＋ Add set</button></div>`;
   }).join('');
-  return header(sess.id?'Edit workout log':sess.name,true)+`<main>
+  return header(sess.id?'Edit workout log':(sess.name||'Today’s workout'),true)+`<main>
     <div class="card"><div class="row"><div class="grow"><label class="f" style="margin-top:0">Date</label><input type="date" data-f="sdate" value="${esc(sess.date)}"></div>
-    ${sess.id?`<div class="grow"><label class="f" style="margin-top:0">Name</label><input data-f="sname" value="${esc(sess.name)}"></div>`:''}</div></div>
-    ${entries}
+    <div class="grow"><label class="f" style="margin-top:0">Name (optional)</label><input data-f="sname" value="${esc(sess.name)}" placeholder="Workout"></div></div></div>
+    ${sess.entries.length?entries:'<div class="empty">Pick an exercise below to start logging.</div>'}
     <div style="margin-bottom:12px">${exerciseAdder()}</div>
     <button class="btn primary block" data-act="ssave">${sess.id?'Save changes':'Finish & save'}</button>
     ${sess.id?`<button class="btn danger block" style="margin-top:10px" data-act="sdelete">Delete this log</button>`:''}
@@ -392,7 +395,7 @@ function addExerciseToContext(exId){
 }
 const actions={
   back,
-  tabto(el){tab=el.dataset.t;view=null;render();window.scrollTo(0,0)},
+  tabto(el){tab=el.dataset.t;view=null;nx=null;render();window.scrollTo(0,0)},
   wnew(){ed={id:null,name:'',items:[]};go({name:'wedit'})},
   wedit(el){const w=db.workouts.find(x=>x.id===el.dataset.id);
     ed={id:w.id,name:w.name,items:w.items.map(i=>({exId:i.exId,sets:String(i.sets),reps:String(i.reps)}))};go({name:'wedit'})},
@@ -431,6 +434,11 @@ const actions={
     });
     sess={id:null,workoutId:w.id,name:w.name,date:today(),entries};saveDraft();go({name:'session'});
   },
+  quick(){
+    if(readDraft()&&!confirm('You have an unfinished workout. Replace it with a new one?'))return;
+    sess={id:null,workoutId:null,name:'',date:today(),entries:[]};saveDraft();go({name:'session'});
+  },
+  nxnew(){nx={name:'',unit:'kg',label:''};render()},
   resume(){sess=readDraft();go({name:'session'})},
   discard(){if(confirm('Discard the unfinished workout?')){lsDel(DRAFT);render()}},
   editsess(el){
