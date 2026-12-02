@@ -213,6 +213,7 @@ function vExercises(){
 }
 function backupBanner(){
   if(!db.sessions.length)return '';
+  if(window.Sync&&Sync.isSignedIn())return '';   // cloud sync is the backup when signed in
   const t=Number(lsGet(EXPORTED))||0, days=(Date.now()-t)/864e5;
   if(t&&days<14)return '';
   return `<div class="banner">${t?`Last backup was ${Math.floor(days)} days ago.`:'You haven’t backed up your data yet.'}
