@@ -1,5 +1,4 @@
-// Stale-while-revalidate: opens instantly offline, updates itself in the background when online.
-const CACHE = 'lift-log-v2';
+const CACHE = 'lift-log-v3';
 const ASSETS = ['./', 'index.html', 'sync.js', 'firebase-bundle.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -14,18 +13,24 @@ self.addEventListener('activate', e => {
   );
 });
 
+// Network-first (always fresh when online, bypassing the browser's 10-minute GitHub Pages cache);
+// falls back to the saved copy when offline or the connection is slow (>4s).
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
-  e.respondWith(
-    caches.open(CACHE).then(cache =>
-      cache.match(req, { ignoreSearch: true }).then(hit => {
-        const net = fetch(req).then(res => {
-          if (res && res.ok) cache.put(req, res.clone());
-          return res;
-        }).catch(() => hit);
-        return hit || net;
-      })
-    )
-  );
+  e.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    try {
+      const res = await Promise.race([
+        fetch(req, { cache: 'no-cache' }),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 4000))
+      ]);
+      if (res && res.ok) cache.put(req, res.clone());
+      return res;
+    } catch (err) {
+      const hit = await cache.match(req, { ignoreSearch: true });
+      if (hit) return hit;
+      throw err;
+    }
+  })());
 });

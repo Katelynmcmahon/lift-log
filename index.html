@@ -82,6 +82,7 @@ svg.chart .pt.sel{fill:var(--accent)}
 <script>
 'use strict';
 /* ---------- storage ---------- */
+const APP_VERSION='2026-12-02.1';   // bump on each release so you can check which version is running
 const KEY='liftlog.v1', DRAFT='liftlog.draft.v1', EXPORTED='liftlog.lastExport';
 function load(){
   try{const d=JSON.parse(localStorage.getItem(KEY));
@@ -229,7 +230,8 @@ function vBackup(){
     <div class="card"><h2>Restore</h2>
     <p class="muted">Import a previously exported file. This replaces everything currently in the app${window.Sync&&Sync.isSignedIn()?', <b>including your synced cloud data</b>':''}.</p>
     <input type="file" id="importfile" accept=".json,application/json" style="display:none">
-    <button class="btn block" data-act="import">Import data…</button></div>`;
+    <button class="btn block" data-act="import">Import data…</button></div>
+    <div class="muted" style="text-align:center;margin-top:8px">Lift Log version ${APP_VERSION}</div>`;
 }
 
 /* ---------- workout editor ---------- */
@@ -554,7 +556,14 @@ document.addEventListener('change',e=>{
 });
 
 render();
-if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+if('serviceWorker' in navigator){
+  const hadController=!!navigator.serviceWorker.controller;
+  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+  // A new version took over: reload once, but only when you're not in the middle of editing something.
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    if(hadController&&view===null&&!window.__reloaded){window.__reloaded=true;location.reload()}
+  });
+}
 </script>
 <script src="firebase-bundle.js"></script>
 <script src="sync.js"></script>
