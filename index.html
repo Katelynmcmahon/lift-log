@@ -15,11 +15,11 @@
 <style>
 :root{
   --bg:#f3f4f6;--card:#fff;--text:#111827;--muted:#6b7280;--border:#e5e7eb;
-  --accent:#2563eb;--accent-text:#fff;--danger:#dc2626;--chip:#e0e7ff;--chip-text:#3730a3;--input:#f9fafb;
+  --pr:#b45309;--accent:#2563eb;--accent-text:#fff;--danger:#dc2626;--chip:#e0e7ff;--chip-text:#3730a3;--input:#f9fafb;
 }
 @media (prefers-color-scheme:dark){
   :root{--bg:#0b0f17;--card:#161c28;--text:#f3f4f6;--muted:#9ca3af;--border:#262e3d;
-  --accent:#3b82f6;--danger:#f87171;--chip:#1e2a52;--chip-text:#c7d2fe;--input:#0f1420}
+  --pr:#fbbf24;--accent:#3b82f6;--danger:#f87171;--chip:#1e2a52;--chip-text:#c7d2fe;--input:#0f1420}
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--text);
@@ -75,6 +75,9 @@ svg.chart text{fill:var(--muted);font-size:10px}
 svg.chart .line{fill:none;stroke:var(--accent);stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
 svg.chart .pt{fill:var(--card);stroke:var(--accent);stroke-width:2}
 svg.chart .pt.sel{fill:var(--accent)}
+svg.chart .pt.pr{stroke:#d97706;fill:#fbbf24}
+svg.chart .pt.pr.sel{fill:#f59e0b}
+.prnote{font-size:13px;font-weight:600;color:var(--pr);margin:4px 0 0 40px}
 .readout{margin-top:6px;font-size:14px}
 .readout b{font-size:18px}
 .steprow{display:grid;grid-template-columns:1fr 70px 70px 40px;gap:6px;align-items:center;margin-top:8px}
@@ -85,7 +88,7 @@ svg.chart .pt.sel{fill:var(--accent)}
 <script>
 'use strict';
 /* ---------- storage ---------- */
-const APP_VERSION='2026-12-03.4';   // bump on each release so you can check which version is running
+const APP_VERSION='2026-12-03.5';   // bump on each release so you can check which version is running
 const KEY='liftlog.v1', DRAFT='liftlog.draft.v1', EXPORTED='liftlog.lastExport';
 /* ---------- validation: never let one bad record break the app ---------- */
 const ID_RE=/^[A-Za-z0-9_-]{1,64}$/;
@@ -252,10 +255,10 @@ function vWorkouts(){
   return h;
 }
 function vHistory(){
-  const list=sessionsAsc().reverse();
+  const list=sessionsAsc().reverse(), prs=computePRs();
   if(!list.length)return `<div class="empty">No workouts logged yet.</div>`;
   return `<div class="card">`+list.map(s=>{
-    const lines=s.entries.map(e=>{const ex=exById(e.exId);return ex?`${esc(ex.name)}: ${e.sets.map(x=>esc(setText(ex,x))).join(', ')}`:''}).filter(Boolean);
+    const lines=s.entries.map(e=>{const ex=exById(e.exId);return ex?`${esc(ex.name)}${prs.has(s.id)&&prs.get(s.id).has(e.exId)?' 🏆':''}: ${e.sets.map(x=>esc(setText(ex,x))).join(', ')}`:''}).filter(Boolean);
     return `<div class="hist" data-act="editsess" data-id="${esc(s.id)}" style="cursor:pointer">
       <div class="row"><b class="grow">${esc(s.name)}</b><span class="muted">${fmtDate(s.date)}</span></div>
       <div class="muted">${lines.join('<br>')}</div></div>`;
@@ -264,6 +267,42 @@ function vHistory(){
 function topValue(ex,sets){
   const vals=ex.unit==='bw'?sets.map(s=>s.reps):sets.map(s=>s.weight);
   const v=vals.filter(x=>x!=null);return v.length?Math.max(...v):null;
+}
+/* ---------- personal records ----------
+   kg exercises: heaviest weight. Bodyweight: most reps in a set. Other units: no PRs.
+   A PR must strictly beat every earlier log of that exercise; the first-ever log is never a PR.
+   Computed on the fly from the logs (nothing stored or synced), so edits/deletes/back-dated logs stay correct. */
+function computePRs(){
+  const out=new Map(), best={};
+  for(const s of sessionsAsc()){
+    const mine=new Set(s.entries.map(e=>e.exId));
+    for(const id of mine){
+      const ex=exById(id);if(!ex||ex.unit==='other')continue;
+      const v=topValue(ex,s.entries.filter(e=>e.exId===id).flatMap(e=>e.sets));
+      if(v==null)continue;
+      if(best[id]!=null&&v>best[id]){if(!out.has(s.id))out.set(s.id,new Set());out.get(s.id).add(id)}
+      if(best[id]==null||v>best[id])best[id]=v;
+    }
+  }
+  return out;
+}
+function priorBest(ex,date,excludeId,created){
+  let m=null;
+  for(const s of sessionsAsc()){
+    if(s.id===excludeId)continue;
+    if(!(s.date<date||(s.date===date&&(s.created||0)<(created||Infinity))))continue;
+    for(const e of s.entries)if(e.exId===ex.id){const v=topValue(ex,e.sets);if(v!=null&&(m==null||v>m))m=v}
+  }
+  return m;
+}
+// Live check while logging: does a ticked set in this entry beat the previous best?
+function livePR(en){
+  const ex=exById(en.exId);if(!ex||ex.unit==='other')return null;
+  let best=null,idx=-1;
+  en.sets.forEach((st,j)=>{if(!st.done)return;const v=num(ex.unit==='bw'?st.reps:st.weight);if(v!=null&&(best==null||v>best)){best=v;idx=j}});
+  if(best==null)return null;
+  const prior=priorBest(ex,sess.date,sess.id,sess.created);
+  return prior!=null&&best>prior?{idx,value:best,prev:prior}:null;
 }
 function exRow(ex){
   const last=lastPerf(ex.id);const n=db.sessions.filter(s=>s.entries.some(e=>e.exId===ex.id)).length;
@@ -334,12 +373,13 @@ function vSession(){
     const ex=exById(en.exId);if(!ex)return '';
     const last=lastPerf(en.exId,sess.id);
     const hint=last?`Last (${fmtDate(last.date,true)}): ${last.sets.map(s=>esc(setText(ex,s))).join(', ')}`:'No previous record';
+    const pr=livePR(en);
     const rows=en.sets.map((s,j)=>`<div class="setrow${s.done?' done':''}"><button class="tick${s.done?' on':''}" data-act="stick" data-e="${i}" data-s="${j}" aria-pressed="${s.done?'true':'false'}" aria-label="Mark set ${j+1} done">${s.done?'✓':j+1}</button>
       <input inputmode="numeric" data-e="${i}" data-s="${j}" data-f="reps" value="${esc(s.reps)}" placeholder="reps">
       <span class="x">×</span>
       <input inputmode="decimal" data-e="${i}" data-s="${j}" data-f="weight" value="${esc(s.weight)}" placeholder="${ex.unit==='bw'?'0':'wt'}">
       <span class="u">${esc(weightHdr(ex))}</span>
-      <button class="ghost" data-act="srmset" data-e="${i}" data-s="${j}" aria-label="Remove set">✕</button></div>`).join('');
+      <button class="ghost" data-act="srmset" data-e="${i}" data-s="${j}" aria-label="Remove set">✕</button></div>${pr&&pr.idx===j?`<div class="prnote">🏆 New PR: ${fmt(pr.value)}${ex.unit==='bw'?' reps':' kg'} <span class="muted">(previous best ${fmt(pr.prev)})</span></div>`:''}`).join('');
     return `<div class="card"><div class="row"><div class="grow"><b>${esc(ex.name)}</b><span class="chip">${esc(unitText(ex))}</span>
       <div class="muted">${hint}</div></div><button class="ghost" data-act="srmex" data-e="${i}" aria-label="Remove exercise">✕</button></div>
       ${rows}
@@ -370,14 +410,14 @@ function readDraft(){
 
 /* ---------- exercise detail + chart ---------- */
 function series(ex,metric){
-  const pts=[];
+  const pts=[], prs=computePRs();
   for(const s of sessionsAsc()){
     const en=s.entries.find(e=>e.exId===ex.id);if(!en||!en.sets.length)continue;
     let v;
     if(metric==='top')v=topValue(ex,en.sets);
     else v=ex.unit==='bw'?en.sets.reduce((a,x)=>a+(x.reps||0),0):en.sets.reduce((a,x)=>a+(x.reps||0)*(x.weight||0),0);
     if(v==null||!isFinite(v))continue;
-    pts.push({date:s.date,v,sets:en.sets});
+    pts.push({date:s.date,v,sets:en.sets,pr:metric==='top'&&!!(prs.get(s.id)&&prs.get(s.id).has(ex.id))});
   }
   return pts;
 }
@@ -412,7 +452,7 @@ function chartSVG(pts,sel){
   }
   if(pts.length>1)s+=`<polyline class="line" points="${pts.map((p,i)=>X(ts[i])+','+Y(p.v)).join(' ')}"/>`;
   pts.forEach((p,i)=>{
-    s+=`<circle class="pt${i===sel?' sel':''}" cx="${X(ts[i])}" cy="${Y(p.v)}" r="${i===sel?5.5:4}"/>
+    s+=`<circle class="pt${i===sel?' sel':''}${p.pr?' pr':''}" cx="${X(ts[i])}" cy="${Y(p.v)}" r="${i===sel?5.5:4}"/>
         <circle data-act="pt" data-i="${i}" cx="${X(ts[i])}" cy="${Y(p.v)}" r="14" fill="transparent" style="cursor:pointer"/>`;
   });
   return s+'</svg>';
@@ -424,8 +464,8 @@ function drawChart(){
   if(!pts.length){box.innerHTML='<div class="empty">No data yet.<br>Log this exercise in a workout to see its graph.</div>';return}
   if(xv.sel==null||xv.sel>=pts.length)xv.sel=pts.length-1;
   const p=pts[xv.sel];
-  box.innerHTML=chartSVG(pts,xv.sel)+`<div class="readout"><b>${fmt(p.v)}</b> <span class="muted">${esc(yLabel(ex,xv.metric))} · ${fmtDate(p.date)}</span>
-    <div class="muted">${p.sets.map(s=>esc(setText(ex,s))).join(', ')}</div></div>`;
+  box.innerHTML=chartSVG(pts,xv.sel)+`<div class="readout"><b>${fmt(p.v)}</b> <span class="muted">${esc(yLabel(ex,xv.metric))} · ${fmtDate(p.date)}</span>${p.pr?' <b style="color:var(--pr)">🏆 PR</b>':''}
+    <div class="muted">${p.sets.map(s=>esc(setText(ex,s))).join(', ')}</div></div>${pts.some(q=>q.pr)?'<div class="muted" style="margin-top:6px">Gold dots = personal bests</div>':''}`;
 }
 function vExercise(){
   const ex=exById(xv.id);
