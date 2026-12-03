@@ -18,6 +18,7 @@ check(/preview/i.test(manifest.name) === (channel === 'preview'), `manifest name
 
 const sw = read('sw.js');
 check(/index\.html/.test(sw) && /\.js/.test(sw) && /\.css/.test(sw), 'service worker precaches index.html, JS and CSS');
+check(sw.includes('importScripts("migrate-sw.js")') &&fs.existsSync(path.join(dir, 'migrate-sw.js')), 'service worker imports the one-time migration bridge');
 for (const icon of ['icon-192.png', 'icon-512.png', 'apple-touch-icon.png']) check(fs.existsSync(path.join(dir, icon)), `${icon} is present`);
 
 const js = fs.readdirSync(path.join(dir, 'assets')).filter(f => f.endsWith('.js')).map(f => fs.readFileSync(path.join(dir, 'assets', f), 'utf8')).join('\n');
