@@ -85,7 +85,7 @@ svg.chart .pt.sel{fill:var(--accent)}
 <script>
 'use strict';
 /* ---------- storage ---------- */
-const APP_VERSION='2026-12-03.3';   // bump on each release so you can check which version is running
+const APP_VERSION='2026-12-03.4';   // bump on each release so you can check which version is running
 const KEY='liftlog.v1', DRAFT='liftlog.draft.v1', EXPORTED='liftlog.lastExport';
 /* ---------- validation: never let one bad record break the app ---------- */
 const ID_RE=/^[A-Za-z0-9_-]{1,64}$/;
@@ -111,6 +111,7 @@ function cleanRecord(coll,r,idOverride){
     out.name=cStr(r.name,100).trim()||'Unnamed exercise';
     out.unit=r.unit==='bw'||r.unit==='other'?r.unit:'kg';
     out.label=out.unit==='other'?cStr(r.label,30):'';
+    if(r.archived===true)out.archived=true;
   }else if(coll==='workouts'){
     out.name=cStr(r.name,100).trim()||'Workout';
     out.items=(Array.isArray(r.items)?r.items:[]).slice(0,100).map(i=>{
@@ -205,6 +206,7 @@ let ed=null;        // workout editor state
 let sess=null;      // session state
 let nx=null;        // new-exercise inline form
 let xv=null;        // exercise view state
+let showArch=false; // Exercises tab: archived section expanded
 
 function go(v){view=v;nx=null;render();window.scrollTo(0,0)}
 function back(){view=null;nx=null;render();window.scrollTo(0,0)}
@@ -226,7 +228,7 @@ function exerciseAdder(){
       <div class="row" style="margin-top:12px"><button class="btn primary grow" data-act="nxsave">Add exercise</button><button class="btn" data-act="nxcancel">Cancel</button></div></div>`;
   }
   return `<select data-f="addex"><option value="">＋ Add exercise…</option>
-    ${db.exercises.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(e=>`<option value="${esc(e.id)}">${esc(e.name)} (${esc(unitText(e))})</option>`).join('')}
+    ${db.exercises.filter(e=>!e.archived).sort((a,b)=>a.name.localeCompare(b.name)).map(e=>`<option value="${esc(e.id)}">${esc(e.name)} (${esc(unitText(e))})</option>`).join('')}
     <option value="__new">＋ Create new exercise…</option></select>`;
 }
 
@@ -263,17 +265,25 @@ function topValue(ex,sets){
   const vals=ex.unit==='bw'?sets.map(s=>s.reps):sets.map(s=>s.weight);
   const v=vals.filter(x=>x!=null);return v.length?Math.max(...v):null;
 }
+function exRow(ex){
+  const last=lastPerf(ex.id);const n=db.sessions.filter(s=>s.entries.some(e=>e.exId===ex.id)).length;
+  const lv=last?topValue(ex,last.sets):null;
+  const suffix=ex.unit==='bw'?' reps':(ex.unit==='kg'?' kg':' '+(ex.label||''));
+  return `<div class="hist row" data-act="exview" data-id="${esc(ex.id)}" style="cursor:pointer">
+    <div class="grow"><b>${esc(ex.name)}</b><span class="chip">${esc(unitText(ex))}</span>
+    <div class="muted">${n} session${n===1?'':'s'}${lv!=null?' · last top: '+fmt(lv)+esc(suffix):''}</div></div><span class="muted">›</span></div>`;
+}
 function vExercises(){
   const add=nx?exerciseAdder():`<button class="btn block" style="margin-bottom:12px" data-act="nxnew">＋ New exercise</button>`;
   if(!db.exercises.length)return add+`<div class="empty">Add the exercises you can do at your gym.<br>Tap one later to see its progress graph.</div>`;
-  return add+`<div class="card">`+db.exercises.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(ex=>{
-    const last=lastPerf(ex.id);const n=db.sessions.filter(s=>s.entries.some(e=>e.exId===ex.id)).length;
-    const lv=last?topValue(ex,last.sets):null;
-    const suffix=ex.unit==='bw'?' reps':(ex.unit==='kg'?' kg':' '+(ex.label||''));
-    return `<div class="hist row" data-act="exview" data-id="${esc(ex.id)}" style="cursor:pointer">
-      <div class="grow"><b>${esc(ex.name)}</b><span class="chip">${esc(unitText(ex))}</span>
-      <div class="muted">${n} session${n===1?'':'s'}${lv!=null?' · last top: '+fmt(lv)+esc(suffix):''}</div></div><span class="muted">›</span></div>`;
-  }).join('')+`</div>`;
+  const byName=(a,b)=>a.name.localeCompare(b.name);
+  const act=db.exercises.filter(e=>!e.archived).sort(byName), arch=db.exercises.filter(e=>e.archived).sort(byName);
+  let h=add+(act.length?`<div class="card">${act.map(exRow).join('')}</div>`:`<div class="empty">All your exercises are archived.</div>`);
+  if(arch.length){
+    h+=`<button class="btn block" data-act="tarch">${showArch?'Hide':'Show'} archived (${arch.length})</button>`;
+    if(showArch)h+=`<div class="card" style="margin-top:12px">${arch.map(exRow).join('')}</div>`;
+  }
+  return h;
 }
 function backupBanner(){
   if(!db.sessions.length)return '';
@@ -433,9 +443,14 @@ function vExercise(){
       ${f.unit==='other'?`<label class="f">Unit name</label><input data-f="xlabel" value="${esc(f.label)}">`:''}
       <p class="muted">Changing the unit doesn’t convert past numbers — it only changes how they’re labelled.</p>
       <div class="row"><button class="btn primary grow" data-act="xsave">Save</button><button class="btn" data-act="xcancel">Cancel</button></div>
-      <button class="btn danger block" style="margin-top:10px" data-act="xdelete">Delete exercise &amp; its history</button></div>`;
+      ${ex.archived
+        ?`<button class="btn block" style="margin-top:10px" data-act="xrestore">Restore exercise</button>
+          <button class="btn danger block" style="margin-top:10px" data-act="xdelete">Delete permanently (erases its history)</button>`
+        :`<button class="btn block" style="margin-top:10px" data-act="xarchive">Archive exercise</button>
+          <p class="muted">Archiving hides it from your lists but keeps all its history. You can restore it any time.</p>`}</div>`;
   }
   return header(ex.name,true,`<button class="btn sm" data-act="xedit">Edit</button>`)+`<main>
+    ${ex.archived?`<div class="banner">Archived – hidden from the exercise picker. Your history is kept.<div class="row"><button class="btn sm" data-act="xrestore">Restore</button></div></div>`:''}
     ${edit}
     <div class="card"><div class="seg">
       <button class="${xv.metric==='top'?'on':''}" data-act="metric" data-m="top">${ex.unit==='bw'?'Best set':'Top set'}</button>
@@ -525,7 +540,7 @@ const actions={
   start(el){
     if(readDraft()&&!confirm('You have an unfinished workout. Replace it with a new one?'))return;
     const w=db.workouts.find(x=>x.id===el.dataset.id);
-    const entries=w.items.filter(i=>exById(i.exId)).map(it=>{
+    const entries=w.items.filter(i=>{const x=exById(i.exId);return x&&!x.archived}).map(it=>{
       const last=lastPerf(it.exId);
       const sets=last?last.sets.map(s=>({reps:s.reps??'',weight:s.weight??'',done:false}))
         :Array.from({length:it.sets},()=>({reps:String(it.reps),weight:'',done:false}));
@@ -584,9 +599,14 @@ const actions={
     const ex=exById(xv.id);ex.name=name;ex.unit=f.unit;ex.label=f.unit==='other'?f.label.trim():'';
     save();xv.editing=false;render();
   },
+  xarchive(){const ex=exById(xv.id);if(!ex)return;ex.archived=true;if(save()){xv.editing=false;toast('Archived – history kept');back()}},
+  xrestore(){const ex=exById(xv.id);if(!ex)return;delete ex.archived;if(save()){xv.editing=false;toast('Restored');render()}},
+  tarch(){showArch=!showArch;render()},
   xdelete(){
-    if(!confirm('Delete this exercise and all its logged history? This cannot be undone.'))return;
-    const id=xv.id;
+    const ex=exById(xv.id);if(!ex)return;
+    if(!ex.archived)return toast('Archive it first – deleting is only available for archived exercises');
+    const id=xv.id,n=db.sessions.filter(s=>s.entries.some(e=>e.exId===id)).length;
+    if(!confirm(`Permanently delete "${ex.name}" and all its logged sets (in ${n} workout${n===1?'':'s'})? This erases it on all your devices and cannot be undone.`))return;
     db.exercises=db.exercises.filter(e=>e.id!==id);
     db.workouts.forEach(w=>w.items=w.items.filter(i=>i.exId!==id));
     db.sessions.forEach(s=>s.entries=s.entries.filter(e=>e.exId!==id));
