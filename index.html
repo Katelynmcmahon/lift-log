@@ -47,12 +47,14 @@ input,select{font:inherit;font-size:16px;color:var(--text);background:var(--inpu
 input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
 label.f{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 .chip{display:inline-block;background:var(--chip);color:var(--chip-text);border-radius:99px;padding:2px 9px;font-size:12px;margin-left:6px;vertical-align:middle}
-.setrow{display:grid;grid-template-columns:26px 1fr 14px 1fr 44px 36px;gap:6px;align-items:center;margin-top:8px}
-.setrow .n{color:var(--muted);font-size:14px;text-align:center}
+.setrow{display:grid;grid-template-columns:34px 1fr 14px 1fr 44px 36px;gap:6px;align-items:center;margin-top:8px}
+.tick{width:32px;height:32px;min-height:0;padding:0;border-radius:50%;border:2px solid var(--border);background:var(--input);color:var(--muted);font-size:14px;font-weight:600;line-height:1}
+.tick.on{background:var(--accent);border-color:var(--accent);color:var(--accent-text);font-size:17px}
+.setrow.done input{opacity:.65}
 .setrow .u{font-size:13px;color:var(--muted)}
 .setrow .x{text-align:center;color:var(--muted)}
 .setrow input{text-align:center;padding:10px 4px}
-.setlabels{display:grid;grid-template-columns:26px 1fr 14px 1fr 44px 36px;gap:6px;font-size:12px;color:var(--muted);text-align:center;margin-top:6px}
+.setlabels{display:grid;grid-template-columns:34px 1fr 14px 1fr 44px 36px;gap:6px;font-size:12px;color:var(--muted);text-align:center;margin-top:6px}
 .tabbar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--border);
   display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:5}
 .tabbar button{flex:1;border:0;background:none;color:var(--muted);padding:12px 0 10px;font-size:13px;font-weight:500}
@@ -83,7 +85,7 @@ svg.chart .pt.sel{fill:var(--accent)}
 <script>
 'use strict';
 /* ---------- storage ---------- */
-const APP_VERSION='2026-12-03.2';   // bump on each release so you can check which version is running
+const APP_VERSION='2026-12-03.3';   // bump on each release so you can check which version is running
 const KEY='liftlog.v1', DRAFT='liftlog.draft.v1', EXPORTED='liftlog.lastExport';
 /* ---------- validation: never let one bad record break the app ---------- */
 const ID_RE=/^[A-Za-z0-9_-]{1,64}$/;
@@ -322,7 +324,7 @@ function vSession(){
     const ex=exById(en.exId);if(!ex)return '';
     const last=lastPerf(en.exId,sess.id);
     const hint=last?`Last (${fmtDate(last.date,true)}): ${last.sets.map(s=>esc(setText(ex,s))).join(', ')}`:'No previous record';
-    const rows=en.sets.map((s,j)=>`<div class="setrow"><span class="n">${j+1}</span>
+    const rows=en.sets.map((s,j)=>`<div class="setrow${s.done?' done':''}"><button class="tick${s.done?' on':''}" data-act="stick" data-e="${i}" data-s="${j}" aria-pressed="${s.done?'true':'false'}" aria-label="Mark set ${j+1} done">${s.done?'✓':j+1}</button>
       <input inputmode="numeric" data-e="${i}" data-s="${j}" data-f="reps" value="${esc(s.reps)}" placeholder="reps">
       <span class="x">×</span>
       <input inputmode="decimal" data-e="${i}" data-s="${j}" data-f="weight" value="${esc(s.weight)}" placeholder="${ex.unit==='bw'?'0':'wt'}">
@@ -350,7 +352,7 @@ function readDraft(){
     const entries=d.entries.map(e=>{
       const exId=e&&cId(e.exId);if(!exId)return null;
       return {exId,sets:(Array.isArray(e.sets)?e.sets:[]).filter(x=>x&&typeof x==='object')
-        .map(x=>({reps:typeof x.reps==='number'||typeof x.reps==='string'?x.reps:'',weight:typeof x.weight==='number'||typeof x.weight==='string'?x.weight:''}))};
+        .map(x=>({reps:typeof x.reps==='number'||typeof x.reps==='string'?x.reps:'',weight:typeof x.weight==='number'||typeof x.weight==='string'?x.weight:'',done:x.done===true}))};
     }).filter(Boolean);
     return {id:null,workoutId:cId(d.workoutId),name:cStr(d.name,100),date:cDate(d.date)||today(),entries};
   }catch(e){return null}
@@ -480,7 +482,7 @@ function addExerciseToContext(exId){
   if(view&&view.name==='wedit')ed.items.push({exId,sets:'3',reps:'10'});
   else if(view&&view.name==='session'){
     const last=lastPerf(exId,sess.id);
-    const sets=last?last.sets.map(s=>({reps:s.reps??'',weight:s.weight??''})):[{reps:'',weight:''},{reps:'',weight:''},{reps:'',weight:''}];
+    const sets=last?last.sets.map(s=>({reps:s.reps??'',weight:s.weight??'',done:false})):[0,1,2].map(()=>({reps:'',weight:'',done:false}));
     sess.entries.push({exId,sets});saveDraft();
   }
 }
@@ -525,8 +527,8 @@ const actions={
     const w=db.workouts.find(x=>x.id===el.dataset.id);
     const entries=w.items.filter(i=>exById(i.exId)).map(it=>{
       const last=lastPerf(it.exId);
-      const sets=last?last.sets.map(s=>({reps:s.reps??'',weight:s.weight??''}))
-        :Array.from({length:it.sets},()=>({reps:String(it.reps),weight:''}));
+      const sets=last?last.sets.map(s=>({reps:s.reps??'',weight:s.weight??'',done:false}))
+        :Array.from({length:it.sets},()=>({reps:String(it.reps),weight:'',done:false}));
       return {exId:it.exId,sets};
     });
     sess={id:null,workoutId:w.id,name:w.name,date:today(),entries};saveDraft();go({name:'session'});
@@ -541,20 +543,25 @@ const actions={
   editsess(el){
     const s=db.sessions.find(x=>x.id===el.dataset.id);
     sess={id:s.id,workoutId:s.workoutId,name:s.name,date:s.date,created:s.created,
-      entries:s.entries.map(e=>({exId:e.exId,sets:e.sets.map(x=>({reps:x.reps??'',weight:x.weight??''}))}))};
+      entries:s.entries.map(e=>({exId:e.exId,sets:e.sets.map(x=>({reps:x.reps??'',weight:x.weight??'',done:true}))}))};
     go({name:'session'});
   },
   saddset(el){
     const en=sess.entries[+el.dataset.e],l=en.sets[en.sets.length-1];
-    en.sets.push({reps:l?l.reps:'',weight:l?l.weight:''});saveDraft();render();
+    en.sets.push({reps:l?l.reps:'',weight:l?l.weight:'',done:false});saveDraft();render();
   },
+  stick(el){const st=sess.entries[+el.dataset.e].sets[+el.dataset.s];st.done=!st.done;saveDraft();render()},
   srmset(el){sess.entries[+el.dataset.e].sets.splice(+el.dataset.s,1);saveDraft();render()},
   srmex(el){sess.entries.splice(+el.dataset.e,1);saveDraft();render()},
   ssave(){
+    const filled=x=>String(x.reps).trim()!==''||String(x.weight).trim()!=='';
+    let skipped=0;
     const entries=sess.entries.map(e=>({exId:e.exId,
-      sets:e.sets.filter(s=>String(s.reps).trim()!==''||String(s.weight).trim()!=='').map(s=>({reps:num(s.reps),weight:num(s.weight)}))}))
+      sets:e.sets.filter(s=>{if(!filled(s))return false;if(s.done)return true;skipped++;return false})
+        .map(s=>({reps:num(s.reps),weight:num(s.weight)}))}))
       .filter(e=>e.sets.length);
-    if(!entries.length)return toast('Enter at least one set');
+    if(!entries.length)return toast(skipped?'Tick the sets you completed':'Enter at least one set');
+    if(skipped&&!confirm(skipped+(skipped===1?' set isn’t':' sets aren’t')+' ticked and won’t be saved. Save anyway?'))return;
     if(!sess.date)return toast('Pick a date');
     const rec={id:sess.id||uid(),workoutId:sess.workoutId,name:(sess.name||'Workout').trim()||'Workout',date:sess.date,created:sess.created||Date.now(),entries};
     if(sess.id){const i=db.sessions.findIndex(s=>s.id===sess.id);db.sessions[i]=rec}
