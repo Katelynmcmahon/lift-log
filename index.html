@@ -83,7 +83,7 @@ svg.chart .pt.sel{fill:var(--accent)}
 <script>
 'use strict';
 /* ---------- storage ---------- */
-const APP_VERSION='2026-12-03.1';   // bump on each release so you can check which version is running
+const APP_VERSION='2026-12-03.2';   // bump on each release so you can check which version is running
 const KEY='liftlog.v1', DRAFT='liftlog.draft.v1', EXPORTED='liftlog.lastExport';
 /* ---------- validation: never let one bad record break the app ---------- */
 const ID_RE=/^[A-Za-z0-9_-]{1,64}$/;
@@ -653,9 +653,15 @@ if('serviceWorker' in navigator){
   const hadController=!!navigator.serviceWorker.controller;
   window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
   // A new version took over: reload once, but only when you're not in the middle of editing something.
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{
-    if(hadController&&view===null&&!window.__reloaded){window.__reloaded=true;location.reload()}
+  const reloadIfIdle=()=>{
+    if(hadController&&view===null&&!nx&&!window.__reloaded){window.__reloaded=true;location.reload()}
+  };
+  navigator.serviceWorker.addEventListener('controllerchange',reloadIfIdle);
+  // The worker found newer files while serving the cached copy: reload now if idle, otherwise as soon as you're back home.
+  navigator.serviceWorker.addEventListener('message',e=>{
+    if(e.data&&e.data.type==='updated'){window.__updatePending=true;reloadIfIdle()}
   });
+  setInterval(()=>{if(window.__updatePending)reloadIfIdle()},3000);
 }
 </script>
 <script src="firebase-bundle.js"></script>
