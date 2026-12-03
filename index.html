@@ -8,6 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Lift Log">
 <meta name="theme-color" content="#111827">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com; object-src 'none'; base-uri 'self'; form-action 'none'; frame-src 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Lift Log</title>
@@ -82,11 +83,71 @@ svg.chart .pt.sel{fill:var(--accent)}
 <script>
 'use strict';
 /* ---------- storage ---------- */
-const APP_VERSION='2026-12-02.1';   // bump on each release so you can check which version is running
+const APP_VERSION='2026-12-03.1';   // bump on each release so you can check which version is running
 const KEY='liftlog.v1', DRAFT='liftlog.draft.v1', EXPORTED='liftlog.lastExport';
+/* ---------- validation: never let one bad record break the app ---------- */
+const ID_RE=/^[A-Za-z0-9_-]{1,64}$/;
+let sanitizeDropped=0;     // records discarded by the last cleanDb() call
+const cStr=(v,max)=>typeof v==='string'?v.slice(0,max):'';
+const cNum=v=>{
+  if(typeof v==='number')return isFinite(v)?v:null;
+  if(typeof v==='string'&&v.trim()!==''){const n=Number(v.replace(',','.'));return isFinite(n)?n:null}
+  return null;
+};
+const cId=v=>typeof v==='string'&&ID_RE.test(v)?v:null;
+function cDate(s){
+  if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s))return null;
+  const [y,m,d]=s.split('-').map(Number),t=new Date(y,m-1,d);
+  return t.getFullYear()===y&&t.getMonth()===m-1&&t.getDate()===d?s:null;
+}
+function cleanRecord(coll,r,idOverride){
+  if(!r||typeof r!=='object'||Array.isArray(r))return null;
+  const id=cId(idOverride!==undefined?idOverride:r.id);if(!id)return null;
+  const out={id};
+  if(typeof r.updatedAt==='number'&&isFinite(r.updatedAt))out.updatedAt=r.updatedAt;
+  if(coll==='exercises'){
+    out.name=cStr(r.name,100).trim()||'Unnamed exercise';
+    out.unit=r.unit==='bw'||r.unit==='other'?r.unit:'kg';
+    out.label=out.unit==='other'?cStr(r.label,30):'';
+  }else if(coll==='workouts'){
+    out.name=cStr(r.name,100).trim()||'Workout';
+    out.items=(Array.isArray(r.items)?r.items:[]).slice(0,100).map(i=>{
+      const exId=i&&cId(i.exId);if(!exId)return null;
+      return {exId,sets:Math.min(99,Math.max(1,parseInt(i.sets)||3)),reps:Math.min(999,Math.max(1,parseInt(i.reps)||10))};
+    }).filter(Boolean);
+  }else if(coll==='sessions'){
+    const created=typeof r.created==='number'&&isFinite(r.created)?r.created:null;
+    let date=cDate(r.date);
+    if(!date&&created!=null){const d=new Date(created);if(isFinite(d))date=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+    if(!date)return null;
+    out.workoutId=cId(r.workoutId);
+    out.name=cStr(r.name,100).trim()||'Workout';
+    out.date=date;
+    if(created!=null)out.created=created;
+    out.entries=(Array.isArray(r.entries)?r.entries:[]).slice(0,100).map(e=>{
+      const exId=e&&cId(e.exId);if(!exId)return null;
+      return {exId,sets:(Array.isArray(e.sets)?e.sets:[]).slice(0,200).filter(x=>x&&typeof x==='object')
+        .map(x=>({reps:cNum(x.reps),weight:cNum(x.weight)}))};
+    }).filter(Boolean);
+  }else return null;
+  return out;
+}
+function cleanDb(d){
+  sanitizeDropped=0;
+  if(!d||typeof d!=='object'||!Array.isArray(d.exercises)||!Array.isArray(d.workouts)||!Array.isArray(d.sessions))return null;
+  const out={v:1};
+  for(const c of ['exercises','workouts','sessions']){
+    const seen=new Set();out[c]=[];
+    for(const r of d[c]){
+      const x=cleanRecord(c,r);
+      if(!x||seen.has(x.id)){sanitizeDropped++;continue}
+      seen.add(x.id);out[c].push(x);
+    }
+  }
+  return out;
+}
 function load(){
-  try{const d=JSON.parse(localStorage.getItem(KEY));
-    if(d&&Array.isArray(d.exercises)&&Array.isArray(d.workouts)&&Array.isArray(d.sessions))return d;}catch(e){}
+  try{const d=cleanDb(JSON.parse(localStorage.getItem(KEY)));if(d)return d;}catch(e){}
   return {v:1,exercises:[],workouts:[],sessions:[]};
 }
 let db=load();
@@ -163,7 +224,7 @@ function exerciseAdder(){
       <div class="row" style="margin-top:12px"><button class="btn primary grow" data-act="nxsave">Add exercise</button><button class="btn" data-act="nxcancel">Cancel</button></div></div>`;
   }
   return `<select data-f="addex"><option value="">＋ Add exercise…</option>
-    ${db.exercises.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(e=>`<option value="${e.id}">${esc(e.name)} (${esc(unitText(e))})</option>`).join('')}
+    ${db.exercises.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(e=>`<option value="${esc(e.id)}">${esc(e.name)} (${esc(unitText(e))})</option>`).join('')}
     <option value="__new">＋ Create new exercise…</option></select>`;
 }
 
@@ -180,8 +241,8 @@ function vWorkouts(){
   for(const w of db.workouts){
     const names=w.items.map(i=>exById(i.exId)).filter(Boolean).map(e=>esc(e.name)).join(', ');
     h+=`<div class="card"><h2>${esc(w.name)}</h2><div class="muted">${names||'No exercises'}</div>
-      <div class="row" style="margin-top:12px"><button class="btn primary grow" data-act="start" data-id="${w.id}">Start workout</button>
-      <button class="btn" data-act="wedit" data-id="${w.id}">Edit</button></div></div>`;
+      <div class="row" style="margin-top:12px"><button class="btn primary grow" data-act="start" data-id="${esc(w.id)}">Start workout</button>
+      <button class="btn" data-act="wedit" data-id="${esc(w.id)}">Edit</button></div></div>`;
   }
   h+=`<button class="btn block" data-act="wnew">＋ New saved routine</button>`;
   return h;
@@ -191,7 +252,7 @@ function vHistory(){
   if(!list.length)return `<div class="empty">No workouts logged yet.</div>`;
   return `<div class="card">`+list.map(s=>{
     const lines=s.entries.map(e=>{const ex=exById(e.exId);return ex?`${esc(ex.name)}: ${e.sets.map(x=>esc(setText(ex,x))).join(', ')}`:''}).filter(Boolean);
-    return `<div class="hist" data-act="editsess" data-id="${s.id}" style="cursor:pointer">
+    return `<div class="hist" data-act="editsess" data-id="${esc(s.id)}" style="cursor:pointer">
       <div class="row"><b class="grow">${esc(s.name)}</b><span class="muted">${fmtDate(s.date)}</span></div>
       <div class="muted">${lines.join('<br>')}</div></div>`;
   }).join('')+`</div>`;
@@ -207,7 +268,7 @@ function vExercises(){
     const last=lastPerf(ex.id);const n=db.sessions.filter(s=>s.entries.some(e=>e.exId===ex.id)).length;
     const lv=last?topValue(ex,last.sets):null;
     const suffix=ex.unit==='bw'?' reps':(ex.unit==='kg'?' kg':' '+(ex.label||''));
-    return `<div class="hist row" data-act="exview" data-id="${ex.id}" style="cursor:pointer">
+    return `<div class="hist row" data-act="exview" data-id="${esc(ex.id)}" style="cursor:pointer">
       <div class="grow"><b>${esc(ex.name)}</b><span class="chip">${esc(unitText(ex))}</span>
       <div class="muted">${n} session${n===1?'':'s'}${lv!=null?' · last top: '+fmt(lv)+esc(suffix):''}</div></div><span class="muted">›</span></div>`;
   }).join('')+`</div>`;
@@ -282,7 +343,18 @@ function vSession(){
   </main>`;
 }
 function saveDraft(){if(sess&&!sess.id)lsSet(DRAFT,JSON.stringify(sess))}
-function readDraft(){try{const d=JSON.parse(lsGet(DRAFT));return d&&d.entries?d:null}catch(e){return null}}
+function readDraft(){
+  try{
+    const d=JSON.parse(lsGet(DRAFT));
+    if(!d||typeof d!=='object'||!Array.isArray(d.entries))return null;
+    const entries=d.entries.map(e=>{
+      const exId=e&&cId(e.exId);if(!exId)return null;
+      return {exId,sets:(Array.isArray(e.sets)?e.sets:[]).filter(x=>x&&typeof x==='object')
+        .map(x=>({reps:typeof x.reps==='number'||typeof x.reps==='string'?x.reps:'',weight:typeof x.weight==='number'||typeof x.weight==='string'?x.weight:''}))};
+    }).filter(Boolean);
+    return {id:null,workoutId:cId(d.workoutId),name:cStr(d.name,100),date:cDate(d.date)||today(),entries};
+  }catch(e){return null}
+}
 
 /* ---------- exercise detail + chart ---------- */
 function series(ex,metric){
@@ -378,7 +450,18 @@ function tabbar(){
   const t=[['workouts','Workouts'],['history','History'],['exercises','Exercises'],['backup','Sync']];
   return `<nav class="tabbar">${t.map(([k,l])=>`<button class="${tab===k?'on':''}" data-act="tabto" data-t="${k}">${l}</button>`).join('')}</nav>`;
 }
+function recoveryScreen(err){
+  $app.innerHTML=`<header><h1>Something went wrong</h1></header><main><div class="card">
+    <p>Lift Log hit an error while drawing this screen. Your data has not been deleted.</p>
+    <p class="muted">${esc(err&&err.message||err)}</p>
+    <button class="btn primary block" data-act="recover_home">Back to home</button>
+    <button class="btn block" style="margin-top:10px" data-act="recover_repair">Repair data (drops unreadable records)</button>
+    <button class="btn block" style="margin-top:10px" data-act="export">Export a backup file</button></div></main>`;
+}
 function render(){
+  try{renderInner()}catch(err){console.error(err);recoveryScreen(err)}
+}
+function renderInner(){
   let h;
   if(view&&view.name==='wedit')h=vWEdit();
   else if(view&&view.name==='session')h=vSession();
@@ -403,6 +486,12 @@ function addExerciseToContext(exId){
 }
 const actions={
   back,
+  recover_home(){view=null;nx=null;xv=null;ed=null;sess=null;tab='workouts';render()},
+  recover_repair(){
+    const d=cleanDb(db);
+    if(d){const n=sanitizeDropped;db=d;if(save())toast(n?`Repaired – ${n} unreadable record(s) removed`:'Data checked – nothing to repair')}
+    actions.recover_home();
+  },
   tabto(el){tab=el.dataset.t;view=null;nx=null;render();window.scrollTo(0,0)},
   wnew(){ed={id:null,name:'',items:[]};go({name:'wedit'})},
   wedit(el){const w=db.workouts.find(x=>x.id===el.dataset.id);
@@ -515,7 +604,9 @@ const actions={
 document.addEventListener('click',e=>{
   const el=e.target.closest('[data-act]');
   if(!el||el.disabled)return;
-  const fn=actions[el.dataset.act];if(fn)fn(el);
+  const fn=actions[el.dataset.act];
+  if(fn)try{const r=fn(el);if(r&&r.catch)r.catch(err=>{console.error(err);recoveryScreen(err)})}
+  catch(err){console.error(err);recoveryScreen(err)}
 });
 document.addEventListener('input',e=>{
   const el=e.target,f=el.dataset.f;if(!f)return;
@@ -538,10 +629,12 @@ document.addEventListener('change',e=>{
     const r=new FileReader();
     r.onload=()=>{
       try{
-        const d=JSON.parse(r.result);
-        if(!d||!Array.isArray(d.exercises)||!Array.isArray(d.workouts)||!Array.isArray(d.sessions))throw 0;
+        const d=cleanDb(JSON.parse(r.result));
+        if(!d)throw 0;
+        const dropped=sanitizeDropped;
         const cloud=window.Sync&&Sync.isSignedIn()?' This will also replace your synced cloud data.':'';
-        if(!confirm(`Replace ALL current data with this file (${d.sessions.length} workouts logged)?${cloud}`))return;
+        const skipped=dropped?` ${dropped} unreadable record(s) in the file will be skipped.`:'';
+        if(!confirm(`Replace ALL current data with this file (${d.sessions.length} workouts logged)?${skipped}${cloud}`))return;
         db=d;save();lsDel(DRAFT);toast('Data imported');render();
       }catch(err){alert('That file doesn’t look like a Lift Log export.')}
     };

@@ -86,7 +86,8 @@
         if (i >= 0) { arr.splice(i, 1); touched = true; }
         delete pushed.m[c][id]; return;
       }
-      const remote = ch.doc.data(); remote.id = id;
+      const remote = cleanRecord(c, ch.doc.data(), id);        // validate: ignore malformed remote docs
+      if (!remote) return;
       if (i >= 0) {
         const local = arr[i], dirty = pushed.m[c][id] !== stable(local);
         if (dirty && (local.updatedAt == null || local.updatedAt >= (remote.updatedAt || 0))) return;   // local edit is newer
