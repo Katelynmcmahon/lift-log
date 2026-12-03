@@ -4,3 +4,7 @@ lift-log-*.json
 credentials*
 build/node_modules/
 node_modules/
+dist/
+dev-dist/
+*.tsbuildinfo
+dist-preview/

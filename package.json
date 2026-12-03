@@ -1,12 +1,38 @@
 {
   "name": "lift-log",
   "private": true,
-  "description": "Lift Log PWA - test tooling only (the app itself has no build step)",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Lift Log - offline-first workout tracker PWA (React + TypeScript + Vite)",
   "scripts": {
-    "test": "node --test \"tests/*.test.js\"",
-    "check": "node tests/syntax-check.js"
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "build:preview": "tsc --noEmit && vite build --mode preview --outDir dist-preview",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "verify": "node scripts/verify-build.mjs dist live",
+    "verify:preview": "node scripts/verify-build.mjs dist-preview preview",
+    "check": "npm run typecheck && npm test && npm run build && npm run verify && npm run build:preview && npm run verify:preview",
+    "test:legacy": "node --test \"legacy/tests/*.test.js\""
+  },
+  "dependencies": {
+    "firebase": "^13.4.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "jsdom": "^26.0.0"
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^31.0.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.1",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
   }
 }

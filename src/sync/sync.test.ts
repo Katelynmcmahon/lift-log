@@ -1,0 +1,187 @@
+import { createSync, type Backend, type RemoteChange, type SyncIO, type SyncUser } from './sync';
+import type { Coll, Db, Exercise } from '../lib/types';
+
+/* A fake Firestore shared by several simulated devices. */
+class Server {
+  docs = new Map<string, Map<string, unknown>>();
+  listeners = new Set<{ key: string; cb: (c: RemoteChange[]) => void; owner: FakeBackend }>();
+  col(key: string) { if (!this.docs.has(key)) this.docs.set(key, new Map()); return this.docs.get(key)!; }
+  put(coll: Coll, id: string, data: object) { this.col(`u1/${coll}`).set(id, JSON.parse(JSON.stringify(data))); }
+  ids(coll: Coll) { return [...this.col(`u1/${coll}`).keys()].sort(); }
+  get(coll: Coll, id: string) { return this.col(`u1/${coll}`).get(id) as Record<string, unknown> | undefined; }
+}
+class FakeBackend implements Backend {
+  offline = false; authCb: (u: SyncUser | null) => void = () => {};
+  constructor(private s: Server) {}
+  onAuth(cb: (u: SyncUser | null) => void) { this.authCb = cb; cb(null); }
+  async signIn(email: string) { this.authCb({ uid: 'u1', email }); }
+  async signUp(email: string) { this.authCb({ uid: 'u1', email }); }
+  async signOut() { this.authCb(null); }
+  async resetPassword() {}
+  listen(uid: string, coll: Coll, cb: (c: RemoteChange[]) => void) {
+    const l = { key: `${uid}/${coll}`, cb, owner: this };
+    this.s.listeners.add(l);
+    queueMicrotask(() => cb([...this.s.col(l.key)].map(([id, data]) => ({ type: 'added' as const, id, data, pendingWrites: false }))));
+    return () => { this.s.listeners.delete(l); };
+  }
+  private fan(key: string, ch: Omit<RemoteChange, 'pendingWrites'>) {
+    for (const l of this.s.listeners) if (l.key === key) l.cb([{ ...ch, pendingWrites: l.owner === this }]);
+  }
+  async write(uid: string, coll: Coll, id: string, data: object) {
+    if (this.offline) throw { code: 'unavailable' };
+    const key = `${uid}/${coll}`, existed = this.s.col(key).has(id), copy = JSON.parse(JSON.stringify(data));
+    this.s.col(key).set(id, copy);
+    this.fan(key, { type: existed ? 'modified' : 'added', id, data: copy });
+  }
+  async remove(uid: string, coll: Coll, id: string) {
+    if (this.offline) throw { code: 'unavailable' };
+    const key = `${uid}/${coll}`;
+    this.s.col(key).delete(id);
+    this.fan(key, { type: 'removed', id });
+  }
+}
+
+const ex = (id: string, name: string): Exercise => ({ id, name, unit: 'kg', label: '' });
+const dbWith = (...exercises: Exercise[]): Db => ({ v: 1, exercises, workouts: [], sessions: [] });
+const settle = async () => { for (let i = 0; i < 6; i++) await new Promise(r => setTimeout(r, 0)); };
+
+function device(server: Server, initial: Db) {
+  let db = initial;
+  const store: Record<string, string> = {};
+  const io: SyncIO = { getDb: () => db, applyRemote: n => { db = n; }, persist: () => {}, load: k => store[k] ?? null, save: (k, v) => { store[k] = v; }, pushedKey: 'pushed' };
+  const backend = new FakeBackend(server);
+  const engine = createSync(backend, io);
+  return {
+    engine, backend, db: () => db,
+    edit(next: Db) { db = next; engine.changed(); },
+    async signIn() { await engine.signIn('me@example.com', 'pw'); await settle(); engine.flush(); await settle(); }
+  };
+}
+
+describe('sync engine with a fake Firestore', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('first sign-in uploads local-only records', async () => {
+    const server = new Server();
+    const a = device(server, dbWith(ex('e1', 'Bench')));
+    await a.signIn();
+    expect(server.ids('exercises')).toEqual(['e1']);
+    expect(a.engine.getSnapshot().status).toBe('✓ All changes synced');
+  });
+
+  it('a second device receives the first device’s data', async () => {
+    const server = new Server();
+    await device(server, dbWith(ex('e1', 'Bench'))).signIn();
+    const b = device(server, dbWith());
+    await b.signIn();
+    expect(b.db().exercises.map(e => e.name)).toEqual(['Bench']);
+  });
+
+  it('first sign-in on a device with its own data merges both sets', async () => {
+    const server = new Server();
+    await device(server, dbWith(ex('e1', 'Bench'))).signIn();
+    const b = device(server, dbWith(ex('e2', 'Row')));
+    await b.signIn();
+    expect(b.db().exercises.map(e => e.id).sort()).toEqual(['e1', 'e2']);
+    expect(server.ids('exercises')).toEqual(['e1', 'e2']);
+  });
+
+  it('an edit and a delete on one device reach the other', async () => {
+    const server = new Server();
+    const a = device(server, dbWith(ex('e1', 'Bench'), ex('e2', 'Row')));
+    await a.signIn();
+    const b = device(server, dbWith());
+    await b.signIn();
+    a.edit(dbWith({ ...ex('e1', 'Bench press') }));          // renamed e1, deleted e2
+    a.engine.flush(); await settle();
+    expect(b.db().exercises.map(e => e.name)).toEqual(['Bench press']);
+    expect(server.ids('exercises')).toEqual(['e1']);
+  });
+
+  it('malformed remote documents are ignored, good ones still arrive', async () => {
+    const server = new Server();
+    server.put('sessions', 'zz', { date: 5, entries: null });
+    server.put('sessions', 'bad id!', { date: '2026-01-01', entries: [] });
+    server.put('exercises', 'e1', ex('e1', 'Bench'));
+    const b = device(server, dbWith());
+    await b.signIn();
+    expect(b.db().sessions).toEqual([]);
+    expect(b.db().exercises.map(e => e.id)).toEqual(['e1']);
+  });
+
+  it('a remote session with no entries array is repaired, not crashed on', async () => {
+    const server = new Server();
+    server.put('sessions', 's1', { id: 's1', name: 'x', date: '2026-11-01' });
+    const b = device(server, dbWith());
+    await b.signIn();
+    expect(b.db().sessions[0].entries).toEqual([]);
+  });
+
+  it('offline edits stay pending, then upload when back online', async () => {
+    const server = new Server();
+    const a = device(server, dbWith(ex('e1', 'Bench')));
+    await a.signIn();
+    a.backend.offline = true;
+    a.edit(dbWith(ex('e1', 'Bench'), ex('e2', 'Row')));
+    a.engine.flush(); await settle();
+    expect(server.ids('exercises')).toEqual(['e1']);
+    expect(a.engine.getSnapshot().status).toMatch(/Syncing 1 change/);
+    a.backend.offline = false;
+    a.engine.flush(); await settle();
+    expect(server.ids('exercises')).toEqual(['e1', 'e2']);
+    expect(a.engine.getSnapshot().status).toBe('✓ All changes synced');
+  });
+
+  it('conflict: the more recently edited version wins', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const server = new Server();
+    vi.setSystemTime(1_000);
+    const a = device(server, dbWith(ex('e1', 'Bench')));
+    await a.signIn();
+    const b = device(server, dbWith());
+    await b.signIn();
+    // b edits while offline (at t=2000); a edits and syncs later (t=3000) -> a wins
+    b.backend.offline = true;
+    vi.setSystemTime(2_000); b.edit(dbWith(ex('e1', 'Bench B'))); b.engine.flush(); await settle();
+    vi.setSystemTime(3_000); a.edit(dbWith(ex('e1', 'Bench A'))); a.engine.flush(); await settle();
+    expect(b.db().exercises[0].name).toBe('Bench A');
+  });
+
+  it('conflict: a newer local edit is not overwritten by an older remote one', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const server = new Server();
+    vi.setSystemTime(1_000);
+    const a = device(server, dbWith(ex('e1', 'Bench')));
+    await a.signIn();
+    const b = device(server, dbWith());
+    await b.signIn();
+    b.backend.offline = true;
+    vi.setSystemTime(2_000); a.edit(dbWith(ex('e1', 'Bench A'))); a.engine.flush(); await settle();
+    vi.setSystemTime(3_000); b.edit(dbWith(ex('e1', 'Bench B'))); b.engine.flush(); await settle();
+    expect(b.db().exercises[0].name).toBe('Bench B');
+    b.backend.offline = false; b.engine.flush(); await settle();
+    expect(server.get('exercises', 'e1')!.name).toBe('Bench B');
+  });
+
+  it('sign out stops syncing; signed-out state is reported', async () => {
+    const server = new Server();
+    const a = device(server, dbWith(ex('e1', 'Bench')));
+    await a.signIn();
+    expect(a.engine.getSnapshot()).toMatchObject({ signedIn: true, email: 'me@example.com' });
+    await a.engine.signOut(); await settle();
+    expect(a.engine.getSnapshot()).toMatchObject({ signedIn: false, status: '' });
+  });
+
+  it('with no backend (preview builds) nothing is ever sent and the app is told sync is off', () => {
+    const e = createSync(null, { getDb: () => dbWith(), applyRemote() {}, persist() {}, load: () => null, save() {}, pushedKey: 'p' });
+    expect(e.getSnapshot().enabled).toBe(false);
+    expect(() => e.changed()).not.toThrow();
+  });
+
+  it('sign-in errors come back as friendly messages', async () => {
+    const b = new FakeBackend(new Server());
+    b.signIn = async () => { throw { code: 'auth/invalid-credential' }; };
+    const e = createSync(b, { getDb: () => dbWith(), applyRemote() {}, persist() {}, load: () => null, save() {}, pushedKey: 'p' });
+    expect(await e.signIn('a@b.c', 'x')).toBe('Wrong email or password.');
+  });
+});

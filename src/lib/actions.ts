@@ -1,0 +1,46 @@
+import type { Db, Exercise, Routine, Session, Unit } from './types';
+import { getDb, commit } from './store';
+import { uid } from './format';
+
+export function addExercise(name: string, unit: Unit, label: string): Exercise {
+  const ex: Exercise = { id: uid(), name, unit, label: unit === 'other' ? label : '' };
+  const db = getDb();
+  commit({ ...db, exercises: [...db.exercises, ex] });
+  return ex;
+}
+export function updateExercise(id: string, patch: Partial<Pick<Exercise, 'name' | 'unit' | 'label'>>) {
+  const db = getDb();
+  return commit({ ...db, exercises: db.exercises.map(e => (e.id === id ? { ...e, ...patch, label: (patch.unit ?? e.unit) === 'other' ? (patch.label ?? e.label) : '' } : e)) });
+}
+export function setArchived(id: string, archived: boolean) {
+  const db = getDb();
+  return commit({
+    ...db,
+    exercises: db.exercises.map(e => {
+      if (e.id !== id) return e;
+      const { archived: _drop, ...rest } = e; void _drop;
+      return archived ? { ...rest, archived: true as const } : rest;
+    })
+  });
+}
+export function deleteExercisePermanently(id: string) {
+  const db = getDb();
+  const sessions = db.sessions.map(s => ({ ...s, entries: s.entries.filter(e => e.exId !== id) })).filter(s => s.entries.length);
+  return commit({
+    ...db, exercises: db.exercises.filter(e => e.id !== id),
+    workouts: db.workouts.map(w => ({ ...w, items: w.items.filter(i => i.exId !== id) })), sessions
+  });
+}
+export function upsertRoutine(r: Routine) {
+  const db = getDb();
+  const exists = db.workouts.some(w => w.id === r.id);
+  return commit({ ...db, workouts: exists ? db.workouts.map(w => (w.id === r.id ? { ...w, ...r } : w)) : [...db.workouts, r] });
+}
+export const deleteRoutine = (id: string) => { const db = getDb(); return commit({ ...db, workouts: db.workouts.filter(w => w.id !== id) }); };
+export function upsertSession(s: Session) {
+  const db = getDb();
+  const exists = db.sessions.some(x => x.id === s.id);
+  return commit({ ...db, sessions: exists ? db.sessions.map(x => (x.id === s.id ? s : x)) : [...db.sessions, s] });
+}
+export const deleteSession = (id: string) => { const db = getDb(); return commit({ ...db, sessions: db.sessions.filter(s => s.id !== id) }); };
+export const replaceAll = (next: Db) => commit(next);
