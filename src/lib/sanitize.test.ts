@@ -60,3 +60,28 @@ describe('cleanRecord', () => {
     expect(r.items).toEqual([{ exId: 'e', sets: 99, reps: 10 }]);
   });
 });
+
+describe('garminId (optional link to a watch activity)', () => {
+  const session = (extra: object) => ({ id: 's1', name: 'x', date: '2026-12-01', entries: [], ...extra });
+  const clean = (extra: object) => cleanRecord('sessions', session(extra))!;
+
+  it('is kept when it is a valid id string', () => {
+    expect(clean({ garminId: '25260971215' }).garminId).toBe('25260971215');
+    expect(clean({ garminId: 'abc_DEF-123' }).garminId).toBe('abc_DEF-123');
+  });
+  it('is dropped (never crashes) when it is not a valid id string', () => {
+    for (const bad of [25260971215, null, true, {}, [], '', 'a/b', '<img src=x>', 'has space', 'x'.repeat(65)])
+      expect('garminId' in clean({ garminId: bad })).toBe(false);
+  });
+  it('is absent on sessions that have no link, so existing data is unchanged', () => {
+    expect('garminId' in clean({})).toBe(false);
+  });
+  it('survives a whole-database clean (import / load)', () => {
+    const { db } = cleanDb({ exercises: [], workouts: [], sessions: [session({ garminId: '123' }), session({ id: 's2' })] })!;
+    expect(db.sessions.map(s => s.garminId)).toEqual(['123', undefined]);
+  });
+  it('is not accepted on exercises or routines', () => {
+    expect('garminId' in cleanRecord('exercises', { id: 'e', name: 'X', unit: 'kg', garminId: '1' })!).toBe(false);
+    expect('garminId' in cleanRecord('workouts', { id: 'w', name: 'X', items: [], garminId: '1' })!).toBe(false);
+  });
+});

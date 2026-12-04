@@ -63,7 +63,9 @@ export function cleanRecord<C extends Coll>(coll: C, r: unknown, idOverride?: st
     });
     const out: Session = {
       id, ...updatedAt, workoutId: cId(r.workoutId), name: cStr(r.name, 100).trim() || 'Workout', date,
-      ...(created != null ? { created } : {}), entries
+      ...(created != null ? { created } : {}),
+      ...(cId(r.garminId) ? { garminId: cId(r.garminId)! } : {}),   // kept only when it is a valid id string
+      entries
     };
     return out as RecordOf<C>;
   }
