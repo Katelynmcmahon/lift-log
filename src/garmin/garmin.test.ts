@@ -150,8 +150,17 @@ describe('garmin store', () => {
     expect(f.unlisten).toHaveBeenCalled(); expect(getGarmin().days).toEqual({}); expect(m.k).toBeUndefined();
   });
 
+  it('offline with no cache stops "Loading" and says so; data arriving later clears the message', () => {
+    const f = fakeEngine('u1'); connectGarmin(f.engine, memIO().io);
+    f.err({ code: 'unavailable' });
+    expect(getGarmin()).toMatchObject({ loaded: true }); expect(getGarmin().error).toMatch(/offline/);
+    f.push([{ id: '2026-12', data: { days: { '2026-12-01': day({ steps: 2 }) } } }]);
+    expect(getGarmin().error).toBe('');
+  });
+
   it('permission-denied gives a clear message; offline errors are silent', () => {
     const f = fakeEngine('u1'); connectGarmin(f.engine, memIO().io);
+    f.push([{ id: '2026-12', data: { days: { '2026-12-01': day({ steps: 2 }) } } }]);
     f.err({ code: 'unavailable' }); expect(getGarmin().error).toBe('');
     f.err({ code: 'permission-denied' }); expect(getGarmin().error).toMatch(/rules/);
   });

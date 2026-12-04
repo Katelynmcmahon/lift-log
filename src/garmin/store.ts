@@ -72,7 +72,10 @@ export function connectGarmin(engine: GarminEngine, io: GarminIO) {
   };
   const fail = (e: unknown) => {
     const code = String((e as { code?: string })?.code ?? '');
-    if (code.includes('unavailable') || code.includes('network')) return;      // offline: keep showing the cache
+    if (code.includes('unavailable') || code.includes('network')) {             // offline: keep showing the cache
+      if (!data.loaded) rebuild({ loaded: true, error: 'You’re offline and there’s no saved Garmin data on this device yet.' });
+      return;
+    }
     rebuild({ loaded: true, error: code.includes('permission-denied')
       ? 'Garmin data can’t be read yet – the updated Firestore rules haven’t been published.' : 'Couldn’t load Garmin data.' });
   };

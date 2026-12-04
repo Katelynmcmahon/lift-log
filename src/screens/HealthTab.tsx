@@ -23,9 +23,12 @@ export function HealthTab() {
   const g = useGarmin(), sync = useSync();
   const [range, setRange] = useState<(typeof RANGES)[number]>(30), [metric, setMetric] = useState<MetricKey>('sleep_score'), [selDate, setSelDate] = useState<string | null>(null);
   const hasDays = Object.keys(g.days).length > 0;
-  const dates = useMemo(() => lastDays(range), [range]);
+  const todayStr = today();                                   // keyed below so the windows roll over at midnight
+  const dates = useMemo(() => lastDays(range, todayStr), [range, todayStr]);
   const values = dates.map(d => g.days[d]?.[metric] ?? null);
-  const sum = summarize(values);
+  // today is usually a partial day (watch hasn't synced, day not over), so it is shown on the chart but not averaged
+  const complete = dates.map((d, i) => (d === todayStr ? null : values[i]));
+  const sum = summarize(complete), completeDays = dates.length - (dates.includes(todayStr) ? 1 : 0);
   const m = label(metric), unit = m.unit ? ' ' + m.unit : '';
   const fresh = freshness(g.status);
 
@@ -77,9 +80,9 @@ export function HealthTab() {
         ? <div className="health-sum" role="status">
           <b>Average {fmtVal(sum.mean)}{unit}</b>
           {sum.low != null && sum.high != null ? <> · likely {fmtVal(sum.low)}–{fmtVal(sum.high)}</> : <> · <span className="muted">too few days for a likely range</span></>}
-          <div className="muted">{sum.n} of {dates.length} days have data</div>
+          <div className="muted">{sum.n} of {completeDays} days have data (today not counted)</div>
         </div>
-        : <div className="muted" style={{ margin: '8px 0' }}>No data for {m.label.toLowerCase()} in the last {range} days.</div>}
+        : <div className="muted" style={{ margin: '8px 0' }}>No data for {m.label.toLowerCase()} in the last {range} days (not counting today).</div>}
       <TrendChart dates={dates} values={values} sel={sel} onSel={i => setSelDate(dates[i])} label={`${m.label}, last ${range} days`} />
       <div className="muted health-readout" style={{ minHeight: 20 }}>
         {sel >= 0 && <>{fmtDate(dates[sel])}: <b>{values[sel] == null ? 'no data' : fmtVal(values[sel]) + unit}</b></>}

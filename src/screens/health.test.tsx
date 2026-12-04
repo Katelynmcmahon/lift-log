@@ -33,12 +33,22 @@ describe('Health tab', () => {
     act(() => setGarminForTest({ days, status: null, synthetic: false })); open();
     fireEvent.click(screen.getByRole('button', { name: '7 days' }));
     expect(screen.getByText(/Average 80/)).toBeTruthy();
-    expect(screen.getByText(/likely 5\d(\.\d)?–10\d(\.\d)?|likely [\d.]+–[\d.]+/)).toBeTruthy();
-    expect(screen.getByText('3 of 7 days have data')).toBeTruthy();
+    expect(screen.getByText(/likely 5\d(\.\d)?–10\d(\.\d)?/)).toBeTruthy();   // 80 ± t(2)=4.303 × 10/√3 ≈ 55.2–104.8
+    expect(screen.getByText('3 of 6 days have data (today not counted)')).toBeTruthy();
+  });
+
+  it('today (a partial day) is charted but not averaged', () => {
+    const d = lastDays(7), days: Record<string, DayValues> = {};
+    [70, 80, 90].forEach((v, i) => { days[d[i + 2]] = day({ sleep_score: v }); });
+    days[d[6]] = day({ sleep_score: 10 });                          // today, nowhere near the others
+    act(() => setGarminForTest({ days, synthetic: false })); open();
+    fireEvent.click(screen.getByRole('button', { name: '7 days' }));
+    expect(screen.getByText(/Average 80/)).toBeTruthy();
+    expect(screen.getByText('3 of 6 days have data (today not counted)')).toBeTruthy();
   });
 
   it('says "too few days" with fewer than 3 days and "no data" for an empty metric', () => {
-    const d = lastDays(7), days = { [d[6]]: day({ sleep_score: 70 }), [d[5]]: day({ sleep_score: 80 }) };
+    const d = lastDays(7), days = { [d[4]]: day({ sleep_score: 70 }), [d[5]]: day({ sleep_score: 80 }) };
     act(() => setGarminForTest({ days, synthetic: false })); open();
     expect(screen.getByText(/too few days for a likely range/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Metric'), { target: { value: 'floors' } });
