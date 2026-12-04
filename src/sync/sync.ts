@@ -26,7 +26,7 @@ export interface SyncIO {
   save(key: string, value: string): void;
   pushedKey: string;
 }
-export interface SyncSnapshot { enabled: boolean; authReady: boolean; email: string | null; signedIn: boolean; status: string }
+export interface SyncSnapshot { enabled: boolean; authReady: boolean; email: string | null; uid: string | null; signedIn: boolean; status: string }
 
 type Pushed = { uid: string | null; m: Record<Coll, Record<string, string>> };
 const emptyMaps = () => ({ exercises: {}, workouts: {}, sessions: {} }) as Pushed['m'];
@@ -59,7 +59,7 @@ export function createSync(backend: Backend | null, io: SyncIO) {
   let lastError = '', pushTimer: ReturnType<typeof setTimeout> | undefined;
   const inflight: Record<string, string | number> = {};
   let pushed = loadPushed();
-  let snapshot: SyncSnapshot = { enabled: !!backend, authReady: false, email: null, signedIn: false, status: '' };
+  let snapshot: SyncSnapshot = { enabled: !!backend, authReady: false, email: null, uid: null, signedIn: false, status: '' };
 
   function loadPushed(): Pushed {
     try { const p = JSON.parse(io.load(io.pushedKey) ?? 'null'); if (p && p.m) return p as Pushed; } catch { /* ignore */ }
@@ -88,7 +88,7 @@ export function createSync(backend: Backend | null, io: SyncIO) {
     return n ? 'Syncing ' + n + ' change(s)…' : '✓ All changes synced';
   }
   function notify() {
-    const next: SyncSnapshot = { enabled: !!backend, authReady, email: user?.email ?? null, signedIn: !!user, status: statusText() };
+    const next: SyncSnapshot = { enabled: !!backend, authReady, email: user?.email ?? null, uid: user?.uid ?? null, signedIn: !!user, status: statusText() };
     if (stable(next) !== stable(snapshot)) { snapshot = next; subs.forEach(f => f()); }
   }
   function fail(e: unknown) {
