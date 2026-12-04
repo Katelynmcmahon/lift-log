@@ -167,9 +167,9 @@ describe('sync engine with a fake Firestore', () => {
     const server = new Server();
     const a = device(server, dbWith(ex('e1', 'Bench')));
     await a.signIn();
-    expect(a.engine.getSnapshot()).toMatchObject({ signedIn: true, email: 'me@example.com' });
+    expect(a.engine.getSnapshot()).toMatchObject({ signedIn: true, email: 'me@example.com', uid: 'u1' });
     await a.engine.signOut(); await settle();
-    expect(a.engine.getSnapshot()).toMatchObject({ signedIn: false, status: '' });
+    expect(a.engine.getSnapshot()).toMatchObject({ signedIn: false, status: '', uid: null });
   });
 
   it('with no backend (preview builds) nothing is ever sent and the app is told sync is off', () => {

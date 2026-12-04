@@ -24,6 +24,15 @@ function SyncCard() {
   if (s.signedIn) return (
     <div className="card"><h2>Sync</h2>
       <div className="muted">Signed in as <b>{s.email}</b></div>
+      {s.uid && (
+        <div className="muted" style={{ marginTop: 6 }}>
+          Account ID (needed to connect Garmin): <code id="sy-uid" style={{ userSelect: 'all', wordBreak: 'break-all' }}>{s.uid}</code>{' '}
+          <button className="btn sm" onClick={async () => {
+            try { await navigator.clipboard.writeText(s.uid!); toast('Account ID copied'); }
+            catch { toast('Couldn’t copy – press and hold the ID to select it'); }
+          }}>Copy</button>
+        </div>
+      )}
       <div id="sy-status" style={{ margin: '8px 0' }}>{s.status}</div>
       <div className="row">
         <button className="btn sm" onClick={() => sync.syncNow()}>Sync now</button>
