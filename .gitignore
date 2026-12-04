@@ -21,3 +21,9 @@ service-account*.json
 # real exported Garmin data (synthetic fixtures live in src/garmin/fixtures/ and are allowed)
 garmin*.json
 !src/garmin/fixtures/*.json
+# more secrets / raw health exports (explicit names: .env.development and .env.preview are tracked on purpose)
+.env.production
+*serviceAccount*.json
+*.fit
+*.gpx
+*.tcx
