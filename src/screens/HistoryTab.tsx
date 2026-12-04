@@ -9,6 +9,7 @@ import { prefill } from './WorkoutsTab';
 
 export const sessionToDraft = (s: Session): DraftSession => ({
   id: s.id, workoutId: s.workoutId, name: s.name, date: s.date, created: s.created,
+  ...(s.garminId ? { garminId: s.garminId } : {}),
   entries: s.entries.map(e => ({ exId: e.exId, sets: prefill(e.sets).map(x => ({ ...x, done: true })) }))
 });
 

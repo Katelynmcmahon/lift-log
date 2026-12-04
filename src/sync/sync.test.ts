@@ -185,3 +185,41 @@ describe('sync engine with a fake Firestore', () => {
     expect(await e.signIn('a@b.c', 'x')).toBe('Wrong email or password.');
   });
 });
+
+describe('garminId through sync', () => {
+  const withLink = (): Db => ({
+    v: 1, exercises: [], workouts: [],
+    sessions: [{ id: 's1', workoutId: null, name: 'Strength', date: '2026-12-01', created: 1, garminId: '25260971215', entries: [] }]
+  });
+
+  it('a linked session uploads with its link and reaches a second device intact', async () => {
+    const server = new Server();
+    await device(server, withLink()).signIn();
+    expect(server.get('sessions', 's1')!.garminId).toBe('25260971215');
+    const b = device(server, dbWith());
+    await b.signIn();
+    expect(b.db().sessions[0].garminId).toBe('25260971215');
+  });
+
+  it('adding a link to an existing session on one device reaches the other', async () => {
+    const server = new Server();
+    const plain: Db = { ...withLink(), sessions: [{ ...withLink().sessions[0], garminId: undefined }] };
+    delete plain.sessions[0].garminId;
+    const a = device(server, plain);
+    await a.signIn();
+    const b = device(server, dbWith());
+    await b.signIn();
+    expect('garminId' in b.db().sessions[0]).toBe(false);
+    a.edit(withLink()); a.engine.flush(); await settle();
+    expect(b.db().sessions[0].garminId).toBe('25260971215');
+  });
+
+  it('a malformed link in a remote document is dropped, the session itself still arrives', async () => {
+    const server = new Server();
+    server.put('sessions', 's1', { id: 's1', name: 'x', date: '2026-12-01', entries: [], garminId: '../../secrets' });
+    const b = device(server, dbWith());
+    await b.signIn();
+    expect(b.db().sessions).toHaveLength(1);
+    expect('garminId' in b.db().sessions[0]).toBe(false);
+  });
+});

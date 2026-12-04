@@ -43,7 +43,8 @@ export function SessionScreen({ init, nav }: { init: DraftSession; nav: Nav }) {
     if (!sess.date) return toast('Pick a date');
     const rec = {
       id: sess.id || uid(), workoutId: sess.workoutId, name: (sess.name || 'Workout').trim() || 'Workout',
-      date: sess.date, created: sess.created || Date.now(), entries
+      date: sess.date, created: sess.created || Date.now(), entries,
+      ...(sess.garminId ? { garminId: sess.garminId } : {})        // editing a linked workout must keep its link
     };
     if (upsertSession(rec)) { if (!sess.id) clearDraft(); toast('Workout saved'); nav.finish('history'); }
   };

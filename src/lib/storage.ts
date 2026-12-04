@@ -40,7 +40,8 @@ export function readDraft(): DraftSession | null {
         .map(s => { const q = s as Record<string, unknown>; return { reps: val(q.reps), weight: val(q.weight), done: q.done === true }; });
       return [{ exId, sets }];
     });
-    return { id: null, workoutId: cId(x.workoutId), name: cStr(x.name, 100), date: cDate(x.date) || today(), entries };
+    const garminId = cId(x.garminId);
+    return { id: null, workoutId: cId(x.workoutId), name: cStr(x.name, 100), date: cDate(x.date) || today(), entries, ...(garminId ? { garminId } : {}) };
   } catch { return null; }
 }
 export const writeDraft = (s: DraftSession) => { if (!s.id) lsSet(DRAFT_KEY, JSON.stringify(s)); };

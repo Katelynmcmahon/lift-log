@@ -8,3 +8,16 @@ dist/
 dev-dist/
 *.tsbuildinfo
 dist-preview/
+
+# --- Never commit: Garmin / health data, login tokens, cloud admin keys, local env files ---
+.garmin_tokens/
+.garminconnect*
+*.sqlite3
+*.sqlite
+*-firebase-adminsdk-*.json
+service-account*.json
+.env.local
+.env.*.local
+# real exported Garmin data (synthetic fixtures live in src/garmin/fixtures/ and are allowed)
+garmin*.json
+!src/garmin/fixtures/*.json
