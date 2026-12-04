@@ -17,6 +17,8 @@ export interface Backend {
   listen(uid: string, coll: Coll, onChanges: (c: RemoteChange[]) => void, onError: (e: unknown) => void): () => void;
   write(uid: string, coll: Coll, id: string, data: object): Promise<void>;
   remove(uid: string, coll: Coll, id: string): Promise<void>;
+  /** Read-only listener on users/{uid}/garmin (written only by the exporter). Called once per snapshot, even when empty. */
+  listenGarmin?(uid: string, onChanges: (c: Array<{ id: string; data?: unknown }>) => void, onError: (e: unknown) => void): () => void;
 }
 export interface SyncIO {
   getDb(): Db;
@@ -184,6 +186,9 @@ export function createSync(backend: Backend | null, io: SyncIO) {
     signUp: (e: string, p: string) => run(() => backend!.signUp(e.trim(), p)),
     reset: (e: string) => run(() => backend!.resetPassword(e.trim())),
     signOut: async () => { stop(); await backend!.signOut(); },
+    /** Read-only Garmin listener for the signed-in user (null when signed out or unsupported). */
+    listenGarmin: (onChanges: (c: Array<{ id: string; data?: unknown }>) => void, onError: (e: unknown) => void): (() => void) | null =>
+      user && backend?.listenGarmin ? backend.listenGarmin(user.uid, onChanges, onError) : null,
     syncNow: () => { lastError = ''; start(); notify(); },
     /** test hook: flush the debounce */
     flush: () => { clearTimeout(pushTimer); push(); }

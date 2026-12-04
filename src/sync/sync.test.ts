@@ -18,6 +18,8 @@ class FakeBackend implements Backend {
   async signUp(email: string) { this.authCb({ uid: 'u1', email }); }
   async signOut() { this.authCb(null); }
   async resetPassword() {}
+  garminListens: string[] = [];
+  listenGarmin(uid: string, cb: (c: Array<{ id: string; data?: unknown }>) => void) { this.garminListens.push(uid); cb([]); return () => {}; }
   listen(uid: string, coll: Coll, cb: (c: RemoteChange[]) => void) {
     const l = { key: `${uid}/${coll}`, cb, owner: this };
     this.s.listeners.add(l);
@@ -161,6 +163,18 @@ describe('sync engine with a fake Firestore', () => {
     expect(b.db().exercises[0].name).toBe('Bench B');
     b.backend.offline = false; b.engine.flush(); await settle();
     expect(server.get('exercises', 'e1')!.name).toBe('Bench B');
+  });
+
+  it('the Garmin listener is read-only, needs a signed-in user, and never touches the synced collections', async () => {
+    const server = new Server();
+    const a = device(server, dbWith(ex('e1', 'Bench')));
+    const got: unknown[] = [];
+    expect(a.engine.listenGarmin(c => got.push(c), () => {})).toBeNull();      // signed out
+    await a.signIn();
+    const off = a.engine.listenGarmin(c => got.push(c), () => {});
+    expect(off).toBeTypeOf('function'); expect(a.backend.garminListens).toEqual(['u1']); expect(got).toEqual([[]]);
+    expect(server.ids('exercises')).toEqual(['e1']);
+    expect('writeGarmin' in a.backend).toBe(false);
   });
 
   it('sign out stops syncing; signed-out state is reported', async () => {

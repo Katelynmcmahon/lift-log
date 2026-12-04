@@ -67,3 +67,9 @@ svg.chart .pt.pr.sel{fill:#f59e0b}
 .readout b{font-size:18px}
 .steprow{display:grid;grid-template-columns:1fr 70px 70px 40px;gap:6px;align-items:center;margin-top:8px}
 .previewbar{background:#7c3aed;color:#fff;text-align:center;font-size:12px;padding:4px 8px;border-radius:0 0 10px 10px}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px}
+.tile{background:var(--input);border:1px solid var(--border);border-radius:10px;padding:8px 10px}
+.tile .big{font-size:22px;font-weight:700}
+.health-fresh{margin:0 2px 10px;font-size:13px}
+.health-fresh.stale,.health-fresh.failed{color:#d97706;font-weight:600}
+.health-sum{margin:10px 0 4px}

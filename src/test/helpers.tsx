@@ -20,7 +20,7 @@ export function renderApp(data?: unknown, opts: { confirm?: boolean } = {}) {
 }
 
 export const click = (name: string | RegExp, i = 0) => fireEvent.click(screen.getAllByRole('button', { name })[i]);
-export const tab = (name: 'Workouts' | 'History' | 'Exercises' | 'Sync') => fireEvent.click(screen.getByRole('button', { name }));
+export const tab = (name: 'Workouts' | 'History' | 'Exercises' | 'Health' | 'Sync') => fireEvent.click(screen.getByRole('button', { name }));
 export const pick = (exId: string) => fireEvent.change(screen.getByLabelText('Add exercise'), { target: { value: exId } });
 export const startEmptyWorkout = () => click('Start workout');
 export const ticks = () => screen.queryAllByRole('button', { name: /Mark set \d+ done/ });

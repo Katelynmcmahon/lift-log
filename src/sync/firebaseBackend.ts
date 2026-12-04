@@ -31,6 +31,8 @@ export function createFirebaseBackend(): Backend {
       snap => onChanges(snap.docChanges().map(ch => ({
         type: ch.type, id: ch.doc.id, data: ch.type === 'removed' ? undefined : ch.doc.data(), pendingWrites: ch.doc.metadata.hasPendingWrites
       }))), onError),
+    listenGarmin: (uid, onChanges, onError) => onSnapshot(collection(fs, 'users', uid, 'garmin'),
+      snap => onChanges(snap.docChanges().map(ch => ({ id: ch.doc.id, data: ch.type === 'removed' ? undefined : ch.doc.data() }))), onError),
     write: (uid, coll, id, data) => setDoc(doc(fs, 'users', uid, coll, id), data),
     remove: (uid, coll, id) => deleteDoc(doc(fs, 'users', uid, coll, id))
   };
