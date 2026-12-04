@@ -8,13 +8,14 @@ import { IS_PREVIEW } from './lib/version';
 import { WorkoutsTab } from './screens/WorkoutsTab';
 import { HistoryTab } from './screens/HistoryTab';
 import { ExercisesTab } from './screens/ExercisesTab';
+import { HealthTab } from './screens/HealthTab';
 import { BackupTab } from './screens/BackupTab';
 import { WorkoutEditor } from './screens/WorkoutEditor';
 import { SessionScreen } from './screens/SessionScreen';
 import { ExerciseScreen } from './screens/ExerciseScreen';
 
-const TABS: [Tab, string][] = [['workouts', 'Workouts'], ['history', 'History'], ['exercises', 'Exercises'], ['backup', 'Sync']];
-const TITLES: Record<Tab, string> = { workouts: 'Workouts', history: 'History', exercises: 'Exercises', backup: 'Sync & backup' };
+const TABS: [Tab, string][] = [['workouts', 'Workouts'], ['history', 'History'], ['exercises', 'Exercises'], ['health', 'Health'], ['backup', 'Sync']];
+const TITLES: Record<Tab, string> = { workouts: 'Workouts', history: 'History', exercises: 'Exercises', health: 'Health', backup: 'Sync & backup' };
 
 /** When a new version has been downloaded, reload into it, but only while you're idle (home screen, no open form). */
 function UpdateWatcher({ idle }: { idle: boolean }) {
@@ -49,7 +50,7 @@ export default function App() {
   else if (view?.name === 'session') body = <SessionScreen init={view.init} nav={nav} />;
   else if (view?.name === 'exercise') body = <ExerciseScreen key={view.id} id={view.id} nav={nav} />;
   else {
-    const Tab = { workouts: WorkoutsTab, history: HistoryTab, exercises: ExercisesTab, backup: BackupTab }[tab] as (p: { nav: Nav }) => React.ReactNode;
+    const Tab = { workouts: WorkoutsTab, history: HistoryTab, exercises: ExercisesTab, health: HealthTab, backup: BackupTab }[tab] as (p: { nav: Nav }) => React.ReactNode;
     body = (<>
       <Header title={TITLES[tab]} />
       <main><Tab nav={nav} /></main>

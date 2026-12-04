@@ -2,7 +2,7 @@ import { dateObj, fmt } from '../lib/format';
 
 export interface Pt { date: string; v: number; sets: import('../lib/types').SetRec[]; pr: boolean }
 
-function niceTicks(lo: number, hi: number, n: number): number[] {
+export function niceTicks(lo: number, hi: number, n: number): number[] {
   if (hi === lo) { const p = Math.max(1, Math.abs(lo) * 0.1); lo -= p; hi += p; }
   const raw = (hi - lo) / n, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
   const step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;

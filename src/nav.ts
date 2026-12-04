@@ -1,6 +1,6 @@
 import type { DraftSession } from './lib/types';
 
-export type Tab = 'workouts' | 'history' | 'exercises' | 'backup';
+export type Tab = 'workouts' | 'history' | 'exercises' | 'health' | 'backup';
 export type View =
   | null
   | { name: 'wedit'; id: string | null }
