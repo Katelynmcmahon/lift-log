@@ -92,6 +92,43 @@ describe('activities store', () => {
     vi.advanceTimersByTime(500); expect(m.k).toBeUndefined();                   // the old pending save does not resurrect it
   });
 
+  it('the same id in two months: the later month wins whatever order the months arrive in', () => {
+    for (const order of [['2026-01', '2026-02'], ['2026-02', '2026-01']]) {
+      setActivitiesForTest(null);
+      const f = fakeEngine('u1'); connectActivities(f.engine, memIO().io);
+      f.push(order.map(id => ({ id, data: month(act('syn-same', id + '-05', { calories: id === '2026-02' ? 222 : 111 })) })));
+      expect(getActivities().activities.filter(a => a.id === 'syn-same').map(a => a.calories)).toEqual([222]);
+    }
+  });
+
+  it('signing out ALONE deletes the cache, and a relaunch then shows nothing', () => {
+    const f = fakeEngine('u1'), { m, io } = memIO(); connectActivities(f.engine, io);
+    f.push([{ id: '2026-12', data: month(act('syn-a', '2026-12-01')) }]); vi.advanceTimersByTime(100);
+    expect(m.k).toBeDefined();
+    f.setUid(null);
+    expect(m.k).toBeUndefined();
+    setActivitiesForTest(null);
+    connectActivities(fakeEngine('u1').engine, memIO({ ...m }).io);
+    expect(getActivities().activities).toEqual([]);
+  });
+
+  it('a cache holding a "__proto__" month is ignored without side effects', () => {
+    const raw = '{"uid":"u1","months":{"__proto__":[{"id":"syn-x","date":"2026-12-01"}],"2026-12":[{"id":"syn-ok","date":"2026-12-01"}]}}';
+    connectActivities(fakeEngine('u1').engine, memIO({ k: raw }).io);
+    expect(getActivities().activities.map(a => a.id)).toEqual(['syn-ok']);
+    expect(({} as Record<string, unknown>).id).toBeUndefined();
+  });
+
+  it('error handling by situation: offline with no cache is "loaded" and silent; a later permission error keeps the data', () => {
+    const f = fakeEngine('u1'); connectActivities(f.engine, memIO().io);
+    f.err({ code: 'network-request-failed' });
+    expect(getActivities()).toMatchObject({ loaded: true, error: '', activities: [] });
+    f.push([{ id: '2026-12', data: month(act('syn-a', '2026-12-01')) }]);
+    f.err({ code: 'permission-denied' });
+    expect(getActivities().error).toBe(ERR_DENIED);
+    expect(getActivities().activities.map(a => a.id)).toEqual(['syn-a']);
+  });
+
   it('errors: offline is silent and keeps the cache; permission-denied and others use fixed sentences', () => {
     const f = fakeEngine('u1'); connectActivities(f.engine, memIO().io);
     f.err({ code: 'unavailable' });
