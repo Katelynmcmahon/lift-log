@@ -84,3 +84,44 @@ describe('matchActivities (decision table)', () => {
     expect(isStrength(A('a', '2026-12-01', { type: null }))).toBe(false);
   });
 });
+
+import { planAutoLinks } from './match';
+
+describe('planAutoLinks (what is written automatically)', () => {
+  const plan = (ss: MatchSession[], aa: GarminActivity[]) => planAutoLinks(ss, aa);
+  it('one workout + one strength activity that day: link them', () => {
+    expect(plan([S('s1', '2026-12-01')], [A('a1', '2026-12-01')])).toEqual({ link: [{ sessionId: 's1', activityId: 'a1' }], drop: [] });
+  });
+  it('a workout with no logged set is never linked', () => {
+    expect(plan([S('s1', '2026-12-01', { hasSets: false })], [A('a1', '2026-12-01')]).link).toEqual([]);
+  });
+  it('nothing logged that day: nothing to link', () => {
+    expect(plan([S('s1', '2026-12-02')], [A('a1', '2026-12-01')])).toEqual({ link: [], drop: [] });
+  });
+  it('never guesses: 2 workouts, or 2 strength activities, that day', () => {
+    expect(plan([S('s1', '2026-12-01'), S('s2', '2026-12-01')], [A('a1', '2026-12-01')]).link).toEqual([]);
+    expect(plan([S('s1', '2026-12-01')], [A('a1', '2026-12-01'), A('a2', '2026-12-01')]).link).toEqual([]);
+  });
+  it('runs and other activities are never linked', () => {
+    expect(plan([S('s1', '2026-12-01')], [A('r1', '2026-12-01', { type: 'running' })]).link).toEqual([]);
+  });
+  it('a pair the user unlinked is not linked again; a different activity still is', () => {
+    expect(plan([S('s1', '2026-12-01', { garminSkip: ['a1'] })], [A('a1', '2026-12-01')]).link).toEqual([]);
+    expect(plan([S('s1', '2026-12-01', { garminSkip: ['a1'] })], [A('a2', '2026-12-01')]).link).toEqual([{ sessionId: 's1', activityId: 'a2' }]);
+  });
+  it('an already linked workout stays as it is; its activity is not offered to another workout', () => {
+    expect(plan([S('s1', '2026-12-01', { garminId: 'a1' })], [A('a1', '2026-12-01')])).toEqual({ link: [], drop: [] });
+    expect(plan([S('s1', '2026-12-01', { garminId: 'a1' }), S('s2', '2026-12-01', { created: 99 })], [A('a1', '2026-12-01')]).link).toEqual([]);
+  });
+  it('a dangling link (activity unknown) is left alone, and does not make the workout a candidate', () => {
+    expect(plan([S('s1', '2026-12-01', { garminId: 'gone' })], [A('a1', '2026-12-01')])).toEqual({ link: [], drop: [] });
+  });
+  it('a link whose date no longer matches is dropped (so it can re-match properly)', () => {
+    expect(plan([S('s1', '2026-12-05', { garminId: 'a1' })], [A('a1', '2026-12-01')])).toEqual({ link: [], drop: ['s1'] });
+  });
+  it('is idempotent and deterministic: planning twice, in any order, gives the same plan', () => {
+    const ss = [S('s2', '2026-12-02'), S('s1', '2026-12-01')], aa = [A('a2', '2026-12-02'), A('a1', '2026-12-01')];
+    expect(plan(ss, aa)).toEqual(plan([...ss].reverse(), [...aa].reverse()));
+    expect(plan(ss, aa).link).toHaveLength(2);
+  });
+});
