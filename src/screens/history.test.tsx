@@ -21,6 +21,12 @@ describe('History with Garmin activities', () => {
     expect(garminRows()).toHaveLength(1);
   });
 
+  it('the error note is shown even when there are no workouts and no activities', () => {
+    open(null, [], { error: 'Couldn’t load Garmin activities.' });
+    expect(screen.getByText('Couldn’t load Garmin activities.')).toBeTruthy();
+    expect(screen.getByText('No workouts logged yet.')).toBeTruthy();
+  });
+
   it('a run is its own read-only row: labelled from the type, no button, no tap handler', () => {
     open(mkDb([S('s1', '2026-12-01', 'bench', [kg(80)])]), [A('syn-r', '2026-12-01', { type: 'running', distanceM: 5000 })]);
     expect(screen.getByText('Run')).toBeTruthy();

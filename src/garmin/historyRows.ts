@@ -36,7 +36,8 @@ export function buildHistoryRows<S extends MatchSession>(sessions: readonly S[],
       const st = m.activities.get(a.id);
       if (st?.kind === 'placeholder') rows.push({ kind: 'strength', key: 'a:' + a.id, activity: a });
       else if (st?.kind === 'ambiguous') rows.push({ kind: 'strength', key: 'a:' + a.id, activity: a,
-        note: `${st.candidates} logged workout${st.candidates === 1 ? '' : 's'} that day – can’t tell which` });
+        note: st.candidates === 1 ? 'Several Garmin strength workouts that day – can’t tell which one is your logged workout'
+          : `${st.candidates} logged workouts that day – can’t tell which` });
       else rows.push({ kind: 'other', key: 'a:' + a.id, activity: a });
     }
   }

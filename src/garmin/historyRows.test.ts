@@ -39,6 +39,11 @@ describe('buildHistoryRows', () => {
     expect(rows[2]).toMatchObject({ kind: 'strength', note: '2 logged workouts that day – can’t tell which' });
     expect(rows[0]).not.toHaveProperty('garmin');
   });
+  it('ambiguous because of several Garmin strength workouts and one logged workout: the note says so', () => {
+    const rows = buildHistoryRows([S('s1', '2026-12-01')], [A('a1', '2026-12-01'), A('a2', '2026-12-01', { start: '18:00' })]);
+    const notes = rows.flatMap(r => (r.kind === 'strength' && r.note ? [r.note] : []));
+    expect(notes).toEqual(Array(2).fill('Several Garmin strength workouts that day – can’t tell which one is your logged workout'));
+  });
   it('a run on a day with a logged workout stays its own read-only row and never merges', () => {
     const rows = buildHistoryRows([S('s1', '2026-12-01')], [A('r1', '2026-12-01', { type: 'running' })]);
     expect(rows.map(r => r.kind)).toEqual(['session', 'other']);

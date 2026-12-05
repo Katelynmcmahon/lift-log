@@ -22,7 +22,7 @@ export function HistoryTab({ nav }: { nav: Nav }) {
   const prs = useMemo(() => computePRs(db), [db]);
   const list = useMemo(() => sessionsAsc(db).reverse(), [db]);
   const rows = useMemo(() => buildHistoryRows(list, ga.activities), [list, ga.activities]);
-  if (!rows.length) return <Empty>No workouts logged yet.</Empty>;
+  if (!rows.length) return <>{ga.error && <div className="muted" style={{ margin: '0 2px 10px' }}>{ga.error}</div>}<Empty>No workouts logged yet.</Empty></>;
   return (<>
     {ga.synthetic && <div className="card" style={{ borderColor: '#d97706' }}><b>Sample data.</b> <span className="muted">The Garmin rows below are made up so you can try the screen. Your real activities appear in the live app.</span></div>}
     {ga.error && <div className="muted" style={{ margin: '0 2px 10px' }}>{ga.error}</div>}
