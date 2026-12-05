@@ -1,4 +1,4 @@
-import { renderApp, screen, fireEvent, click, tab, act, getDb, mkDb, S, kg, pick, setValue, ticks, startEmptyWorkout } from '../test/helpers';
+import { renderApp, screen, fireEvent, click, tab, act, getDb, mkDb, S, kg, pick, setValue, ticks, startEmptyWorkout, commit } from '../test/helpers';
 import { cleanup } from '@testing-library/react';
 import { setActivitiesForTest } from '../garmin/activities';
 import type { GarminActivity } from '../garmin/types';
@@ -118,5 +118,27 @@ describe('Log this workout', () => {
     tab('History'); click('Log this workout');
     expect(JSON.parse(localStorage.getItem('liftlog.draft.v1')!).name).toBe('Mine');
     expect(screen.queryByText('Finish & save')).toBeNull();                         // did not open
+  });
+});
+
+describe('saving an open edit screen never undoes a link written meanwhile', () => {
+  it('a link written while the screen is open is kept on save', () => {
+    renderApp(oneDay());                                   // no activities yet: not linked
+    tab('History'); fireEvent.click(screen.getByText('s1'));
+    arrive([A('g1', '2026-12-01')]);                       // the activity arrives while the edit screen is open: auto-linked
+    expect(sess('s1').garminId).toBe('g1');
+    setValue(screen.getAllByPlaceholderText('wt')[0], '82.5');
+    click('Save changes');
+    expect(sess('s1').garminId).toBe('g1');
+    expect(sess('s1').entries[0].sets[0].weight).toBe(82.5);
+  });
+  it('an unlink made meanwhile (e.g. on another device) is kept on save', () => {
+    open(oneDay(), [A('g1', '2026-12-01')]);
+    fireEvent.click(screen.getByText('s1'));               // screen opened while linked
+    act(() => { commit({ ...getDb(), sessions: [{ ...sess('s1'), garminId: undefined, garminSkip: ['g1'] }] }); });
+    setValue(screen.getAllByPlaceholderText('wt')[0], '82.5');
+    click('Save changes');
+    expect(sess('s1').garminId).toBeUndefined();
+    expect(sess('s1').garminSkip).toEqual(['g1']);
   });
 });

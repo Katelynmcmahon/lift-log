@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { DraftSet, DraftSession } from '../lib/types';
-import { useDb } from '../lib/store';
+import { getDb, useDb } from '../lib/store';
 import { deleteSession, upsertSession } from '../lib/actions';
 import { clearDraft, writeDraft } from '../lib/storage';
 import { exById, lastPerf, livePR } from '../lib/prs';
@@ -41,11 +41,15 @@ export function SessionScreen({ init, nav }: { init: DraftSession; nav: Nav }) {
     if (!entries.length) return toast(skipped ? 'Tick the sets you completed' : 'Enter at least one set');
     if (skipped && !confirm(skipped + (skipped === 1 ? ' set isn’t' : ' sets aren’t') + ' ticked and won’t be saved. Save anyway?')) return;
     if (!sess.date) return toast('Pick a date');
+    // The link state is whatever is stored NOW, not what the screen saw when it opened: a link or an unlink written meanwhile (an
+    // automatic link here, or an unlink on another device) must not be undone by saving. A new workout keeps its own (Log this workout).
+    const stored = sess.id ? getDb().sessions.find(x => x.id === sess.id) : undefined;
+    const link = stored ?? sess;
     const rec = {
       id: sess.id || uid(), workoutId: sess.workoutId, name: (sess.name || 'Workout').trim() || 'Workout',
       date: sess.date, created: sess.created || Date.now(), entries,
-      ...(sess.garminId ? { garminId: sess.garminId } : {}),       // editing a linked workout must keep its link
-      ...(sess.garminSkip?.length ? { garminSkip: sess.garminSkip } : {})
+      ...(link.garminId ? { garminId: link.garminId } : {}),       // editing a linked workout must keep its link
+      ...(link.garminSkip?.length ? { garminSkip: link.garminSkip } : {})
     };
     if (upsertSession(rec)) { if (!sess.id) clearDraft(); toast('Workout saved'); nav.finish('history'); }
   };
