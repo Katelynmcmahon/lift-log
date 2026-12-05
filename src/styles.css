@@ -73,3 +73,5 @@ svg.chart .pt.pr.sel{fill:#f59e0b}
 .health-fresh{margin:0 2px 10px;font-size:13px}
 .health-fresh.stale,.health-fresh.failed{color:#d97706;font-weight:600}
 .health-sum{margin:10px 0 4px}
+.hist.garmin{cursor:default}
+.garmin-line{margin-top:4px;font-size:13px;border-left:3px solid var(--border);padding-left:8px}
