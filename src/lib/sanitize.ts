@@ -23,7 +23,7 @@ const finite = (v: unknown): v is number => typeof v === 'number' && isFinite(v)
    We keep top-level unknown fields, but only small, plain, JSON-safe values under tame names (no __proto__ etc.). */
 const EXTRA_KEY_RE = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
 const BANNED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-const MAX_EXTRAS = 20, MAX_EXTRA_BYTES = 2000;
+const MAX_EXTRAS = 20, MAX_EXTRA_CHARS = 2000;
 const KNOWN: Record<Coll, Set<string>> = {
   exercises: new Set(['id', 'updatedAt', 'name', 'unit', 'label', 'archived']),
   workouts: new Set(['id', 'updatedAt', 'name', 'items']),
@@ -33,12 +33,12 @@ function jsonSafe(v: unknown, depth = 0): boolean {
   if (v === null || typeof v === 'string' || typeof v === 'boolean') return true;
   if (typeof v === 'number') return isFinite(v);
   if (depth >= 4) return false;
-  if (Array.isArray(v)) return v.length <= 100 && v.every(x => jsonSafe(x, depth + 1));
+  if (Array.isArray(v)) return v.length <= 100 && v.every(x => !Array.isArray(x) && jsonSafe(x, depth + 1));   // Firestore rejects arrays directly inside arrays
   if (isObj(v)) {
     const proto = Object.getPrototypeOf(v);
     if (proto !== Object.prototype && proto !== null) return false;
     const ks = Object.keys(v);
-    return ks.length <= 50 && ks.every(k => !BANNED_KEYS.has(k) && jsonSafe(v[k], depth + 1));
+    return ks.length <= 50 && ks.every(k => EXTRA_KEY_RE.test(k) && !BANNED_KEYS.has(k) && jsonSafe(v[k], depth + 1));   // same tame names as top level (Firestore also rejects empty and __x__ keys)
   }
   return false;
 }
@@ -51,7 +51,7 @@ function keepUnknown(coll: Coll, r: Record<string, unknown>): Record<string, unk
     if (v === undefined || !jsonSafe(v)) continue;
     let size = 0;
     try { size = JSON.stringify(v).length; } catch { continue; }
-    if (size > MAX_EXTRA_BYTES || n >= MAX_EXTRAS) continue;
+    if (size > MAX_EXTRA_CHARS || n >= MAX_EXTRAS) continue;
     Object.defineProperty(out, k, { value: v, enumerable: true, writable: true, configurable: true }); n++;
   }
   return out;

@@ -125,3 +125,12 @@ describe('unknown fields are preserved (an older app must not erase what a newer
     expect((db.sessions[0] as unknown as Record<string, unknown>).future).toBe('keep');
   });
 });
+
+describe('unknown fields: only values Firestore accepts', () => {
+  const clean = (extra: object) => cleanRecord('sessions', { id: 's1', name: 'x', date: '2026-12-01', entries: [], ...extra })! as unknown as Record<string, unknown>;
+  it('drops arrays directly inside arrays', () => { expect('a' in clean({ a: [[1]] })).toBe(false); expect(clean({ a: [{ b: [1] }] }).a).toEqual([{ b: [1] }]); });
+  it('drops nested keys Firestore rejects (empty, __x__) or that are not tame', () => {
+    for (const key of ['', '__x__', 'bad key', '1a']) expect('o' in clean({ o: { [key]: 1 } })).toBe(false);
+    expect(clean({ o: { fine_1: 1 } }).o).toEqual({ fine_1: 1 });
+  });
+});
