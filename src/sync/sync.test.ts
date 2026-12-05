@@ -258,3 +258,26 @@ describe('garminId through sync', () => {
     expect('garminId' in b.db().sessions[0]).toBe(false);
   });
 });
+
+describe('fields this app version does not know (written by a newer version)', () => {
+  it('survive a pull, a local edit and the push back, so an older device cannot erase them', async () => {
+    const server = new Server();
+    server.put('sessions', 's1', { id: 's1', name: 'x', date: '2026-12-01', entries: [], updatedAt: 1, futureField: { note: 'keep me' } });
+    const a = device(server, dbWith());
+    await a.signIn();
+    expect((a.db().sessions[0] as unknown as Record<string, unknown>).futureField).toEqual({ note: 'keep me' });
+    a.edit({ ...a.db(), sessions: [{ ...a.db().sessions[0], name: 'renamed' }] });   // an edit made on the older device
+    a.engine.flush(); await settle();
+    expect(server.get('sessions', 's1')!.name).toBe('renamed');
+    expect(server.get('sessions', 's1')!.futureField).toEqual({ note: 'keep me' });
+  });
+
+  it('a dangerous remote field is not kept, and does not pollute prototypes', async () => {
+    const server = new Server();
+    server.col('u1/sessions').set('s1', JSON.parse('{"id":"s1","name":"x","date":"2026-12-01","entries":[],"__proto__":{"polluted":1}}'));
+    const a = device(server, dbWith());
+    await a.signIn();
+    expect(a.db().sessions).toHaveLength(1);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+});

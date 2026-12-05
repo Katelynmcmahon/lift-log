@@ -1,11 +1,18 @@
 import { getDb } from './store';
 import { lsSet, EXPORTED_KEY } from './storage';
 import { today } from './format';
+import type { Db } from './types';
+
+/** The data as written to a backup file. `garminId` (a real Garmin activity id) is deliberately left out: links are
+ *  re-created by the matcher, and a backup file you share or keep in the cloud should not carry Garmin identifiers. */
+export function exportable(db: Db): Db {
+  return { ...db, sessions: db.sessions.map(s => { if (!('garminId' in s)) return s; const { garminId: _g, ...rest } = s; return rest; }) };
+}
 
 /** Share (iOS) or download the data as a JSON file. Returns true if a file was exported. */
 export async function exportData(): Promise<boolean> {
   const name = `lift-log-${today()}.json`;
-  const blob = new Blob([JSON.stringify(getDb(), null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify(exportable(getDb()), null, 2)], { type: 'application/json' });
   const file = new File([blob], name, { type: 'application/json' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: name }); lsSet(EXPORTED_KEY, String(Date.now())); return true; }
