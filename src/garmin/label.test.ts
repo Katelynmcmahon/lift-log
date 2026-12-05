@@ -30,7 +30,7 @@ describe('activityLine', () => {
     expect(activityLine(act())).toBe('19:35 · 48 min · avg HR 89 · max 137 · 123 kcal');
   });
   it('hides zero and missing values (no "0 km" for lifting)', () => {
-    expect(activityLine(act({ distanceM: 0, calories: 0 }))).not.toMatch(/km|0 kcal| m/);
+    expect(activityLine(act({ distanceM: 0, calories: 0 }))).not.toMatch(/\bkm\b|\b0 kcal|\d m\b/);
     expect(activityLine(act({ start: null, avgHr: null, maxHr: null, calories: null, distanceM: null }))).toBe('48 min');
   });
   it('distance: metres under 1 km, km with one decimal', () => {
