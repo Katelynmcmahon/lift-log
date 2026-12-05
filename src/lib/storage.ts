@@ -1,7 +1,7 @@
 /* localStorage access. Key names are the same as the original app so existing data is picked up as-is.
    A preview build sets VITE_STORAGE_NS=".preview" so it can never touch your real data. */
 import type { Db, DraftSession } from './types';
-import { cleanDb, cDate, cId, cStr } from './sanitize';
+import { cleanDb, cDate, cId, cStr, cSkip } from './sanitize';
 import { today } from './format';
 
 const NS = (import.meta.env.VITE_STORAGE_NS as string | undefined) ?? '';
@@ -43,7 +43,8 @@ export function readDraft(): DraftSession | null {
       return [{ exId, sets }];
     });
     const garminId = cId(x.garminId);
-    return { id: null, workoutId: cId(x.workoutId), name: cStr(x.name, 100), date: cDate(x.date) || today(), entries, ...(garminId ? { garminId } : {}) };
+    const garminSkip = cSkip(x.garminSkip);
+    return { id: null, workoutId: cId(x.workoutId), name: cStr(x.name, 100), date: cDate(x.date) || today(), entries, ...(garminId ? { garminId } : {}), ...(garminSkip.length ? { garminSkip } : {}) };
   } catch { return null; }
 }
 export const writeDraft = (s: DraftSession) => { if (!s.id) lsSet(DRAFT_KEY, JSON.stringify(s)); };

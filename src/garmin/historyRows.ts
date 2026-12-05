@@ -5,7 +5,7 @@ import { matchActivities, type MatchSession } from './match';
 
 export type HistoryRow<S extends MatchSession> =
   | { kind: 'session'; key: string; session: S; garmin?: GarminActivity; dateMismatch?: boolean; byDate?: boolean }
-  | { kind: 'strength'; key: string; activity: GarminActivity; note?: string }
+  | { kind: 'strength'; key: string; activity: GarminActivity; note?: string; choices: S[] }   // choices: this day's unlinked logged workouts (for "Link to…")
   | { kind: 'other'; key: string; activity: GarminActivity };
 
 const byStartDesc = (a: GarminActivity, b: GarminActivity) =>
@@ -34,8 +34,9 @@ export function buildHistoryRows<S extends MatchSession>(sessions: readonly S[],
     rows.push(...e.s);
     for (const a of [...e.a].sort(byStartDesc)) {
       const st = m.activities.get(a.id);
-      if (st?.kind === 'placeholder') rows.push({ kind: 'strength', key: 'a:' + a.id, activity: a });
-      else if (st?.kind === 'ambiguous') rows.push({ kind: 'strength', key: 'a:' + a.id, activity: a,
+      const choices = sessions.filter(x => x.date === d && !x.garminId);
+      if (st?.kind === 'placeholder') rows.push({ kind: 'strength', key: 'a:' + a.id, activity: a, choices });
+      else if (st?.kind === 'ambiguous') rows.push({ kind: 'strength', key: 'a:' + a.id, activity: a, choices,
         note: st.candidates === 1 ? 'Several Garmin strength workouts that day – can’t tell which one is your logged workout'
           : `${st.candidates} logged workouts that day – can’t tell which` });
       else rows.push({ kind: 'other', key: 'a:' + a.id, activity: a });

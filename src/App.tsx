@@ -13,6 +13,7 @@ import { BackupTab } from './screens/BackupTab';
 import { WorkoutEditor } from './screens/WorkoutEditor';
 import { SessionScreen } from './screens/SessionScreen';
 import { ExerciseScreen } from './screens/ExerciseScreen';
+import { useAutoLink } from './garmin/useAutoLink';
 
 const TABS: [Tab, string][] = [['workouts', 'Workouts'], ['history', 'History'], ['exercises', 'Exercises'], ['health', 'Health'], ['backup', 'Sync']];
 const TITLES: Record<Tab, string> = { workouts: 'Workouts', history: 'History', exercises: 'Exercises', health: 'Health', backup: 'Sync & backup' };
@@ -33,6 +34,7 @@ function UpdateWatcher({ idle }: { idle: boolean }) {
 }
 
 export default function App() {
+  useAutoLink();
   const [tab, setTabState] = useState<Tab>('workouts');
   const [view, setView] = useState<View>(null);
   const nav: Nav = {

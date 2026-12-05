@@ -9,12 +9,23 @@ import { prefill } from './WorkoutsTab';
 import { useGarminActivities } from '../garmin';
 import { buildHistoryRows } from '../garmin/historyRows';
 import { activityLabel, activityLine } from '../garmin/label';
+import { linkSession, unlinkSession } from '../lib/actions';
+import { readDraft, writeDraft } from '../lib/storage';
+import type { GarminActivity } from '../garmin/types';
 
 export const sessionToDraft = (s: Session): DraftSession => ({
   id: s.id, workoutId: s.workoutId, name: s.name, date: s.date, created: s.created,
   ...(s.garminId ? { garminId: s.garminId } : {}),
+  ...(s.garminSkip?.length ? { garminSkip: s.garminSkip } : {}),
   entries: s.entries.map(e => ({ exId: e.exId, sets: prefill(e.sets).map(x => ({ ...x, done: true })) }))
 });
+
+/** Start logging a workout for a Garmin strength activity that has no logged workout yet. Saving it stores the link. */
+const logThis = (a: GarminActivity, nav: Nav) => {
+  if (readDraft() && !confirm('You have an unfinished workout. Replace it with a new one?')) return;
+  const init: DraftSession = { id: null, workoutId: null, name: 'Strength', date: a.date, entries: [], garminId: a.id };
+  writeDraft(init); nav.go({ name: 'session', init });
+};
 
 export function HistoryTab({ nav }: { nav: Nav }) {
   const db = useDb();
@@ -35,6 +46,17 @@ export function HistoryTab({ nav }: { nav: Nav }) {
               <div className="row"><b className="grow">{r.kind === 'strength' ? 'Strength workout (Garmin)' : activityLabel(a.type)}</b><span className="muted">{fmtDate(a.date)}</span></div>
               <div className="muted">{activityLine(a)}</div>
               {r.kind === 'strength' && r.note && <div className="muted">{r.note}</div>}
+              {r.kind === 'strength' && (
+                <div className="row" style={{ marginTop: 8, gap: 8 }}>
+                  <button className="btn sm primary" onClick={() => logThis(a, nav)}>Log this workout</button>
+                  {r.choices.length > 0 && (
+                    <select aria-label="Link to a logged workout" value="" onChange={e => { if (e.target.value) linkSession(e.target.value, a.id); }}>
+                      <option value="">Link to…</option>
+                      {r.choices.map(c => <option key={c.id} value={c.id}>{c.name} ({fmtDate(c.date)})</option>)}
+                    </select>
+                  )}
+                </div>
+              )}
             </div>
           );
         }
@@ -55,6 +77,12 @@ export function HistoryTab({ nav }: { nav: Nav }) {
                 Garmin: {activityLine(r.garmin)}
                 {r.byDate && <div>Garmin strength workout on this date (matched by date only)</div>}
                 {r.dateMismatch && <div>Garmin activity is dated {fmtDate(r.garmin.date)}</div>}
+                {s.garminId && !r.byDate && (
+                  <div><button className="btn sm" style={{ marginTop: 6 }} onClick={e => {
+                    e.stopPropagation();
+                    if (confirm('Unlink this workout from the Garmin activity? It won’t be linked again automatically.')) unlinkSession(s.id);
+                  }}>Unlink</button></div>
+                )}
               </div>
             )}
           </div>

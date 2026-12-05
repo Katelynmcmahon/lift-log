@@ -281,3 +281,39 @@ describe('fields this app version does not know (written by a newer version)', (
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
 });
+
+describe('Garmin links across devices', () => {
+  const sessionWith = (extra: object): Db => ({
+    v: 1, exercises: [], workouts: [],
+    sessions: [{ id: 's1', workoutId: null, name: 'Push', date: '2026-12-01', created: 1, entries: [], ...extra } as never]
+  });
+
+  it('the snapshot says "ready" only after every collection has been pulled', async () => {
+    const server = new Server();
+    const a = device(server, dbWith());
+    expect(a.engine.getSnapshot().ready).toBe(false);
+    await a.signIn();
+    expect(a.engine.getSnapshot().ready).toBe(true);
+  });
+
+  it('an auto-link written on one device reaches the other; the same link written on both is the same record', async () => {
+    const server = new Server();
+    const a = device(server, sessionWith({})), b = device(server, dbWith());
+    await a.signIn(); await b.signIn();
+    a.edit(sessionWith({ garminId: '111' })); a.engine.flush(); await settle();
+    expect(b.db().sessions[0].garminId).toBe('111');
+    b.edit(sessionWith({ garminId: '111' })); b.engine.flush(); await settle();   // device B "auto-links" the same pair
+    expect(server.get('sessions', 's1')!.garminId).toBe('111');
+    expect(a.db().sessions[0].garminId).toBe('111');
+  });
+
+  it('an unlink (link removed + skip note) on one device reaches the other and stays unlinked', async () => {
+    const server = new Server();
+    const a = device(server, sessionWith({ garminId: '111' })), b = device(server, dbWith());
+    await a.signIn(); await b.signIn();
+    a.edit(sessionWith({ garminSkip: ['111'] })); a.engine.flush(); await settle();
+    expect('garminId' in b.db().sessions[0]).toBe(false);
+    expect(b.db().sessions[0].garminSkip).toEqual(['111']);
+    expect('garminId' in (server.get('sessions', 's1') as object)).toBe(false);
+  });
+});

@@ -48,10 +48,11 @@ describe('History with Garmin activities', () => {
     expect(screen.getByText(/Bench: 5 × 80kg/)).toBeTruthy();               // her own sets are untouched
   });
 
-  it('no logged workout: "Strength workout (Garmin)" with no button', () => {
+  it('no logged workout: "Strength workout (Garmin)" with a Log this workout button', () => {
     open(mkDb([]), [A('syn-a', '2026-12-01')]);
     expect(screen.getByText('Strength workout (Garmin)')).toBeTruthy();
-    expect(garminRows()[0].querySelector('button')).toBeNull();
+    expect(garminRows()[0].querySelectorAll('button')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Log this workout' })).toBeTruthy();
   });
 
   it('two logged workouts that day: an ambiguous row with a note; sessions stay plain', () => {
