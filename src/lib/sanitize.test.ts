@@ -80,8 +80,48 @@ describe('garminId (optional link to a watch activity)', () => {
     const { db } = cleanDb({ exercises: [], workouts: [], sessions: [session({ garminId: '123' }), session({ id: 's2' })] })!;
     expect(db.sessions.map(s => s.garminId)).toEqual(['123', undefined]);
   });
-  it('is not accepted on exercises or routines', () => {
-    expect('garminId' in cleanRecord('exercises', { id: 'e', name: 'X', unit: 'kg', garminId: '1' })!).toBe(false);
-    expect('garminId' in cleanRecord('workouts', { id: 'w', name: 'X', items: [], garminId: '1' })!).toBe(false);
+  it('on other collections it is only an unknown field', () => {
+    // garminId is a session field: on other collections it is just an unknown field (kept verbatim, never interpreted)
+    expect(cleanRecord('exercises', { id: 'e', name: 'X', unit: 'kg', garminId: '1' })).toMatchObject({ garminId: '1' });
+  });
+});
+
+describe('unknown fields are preserved (an older app must not erase what a newer app wrote)', () => {
+  const base = { id: 's1', name: 'Push', date: '2026-12-01', entries: [] };
+  const clean = (extra: object) => cleanRecord('sessions', { ...base, ...extra })! as unknown as Record<string, unknown>;
+  it('keeps small JSON-safe unknown fields on every collection', () => {
+    expect(clean({ futureNote: 'hi', futureN: 3, futureB: false, futureNull: null, futureObj: { a: [1, 2] } }))
+      .toMatchObject({ futureNote: 'hi', futureN: 3, futureB: false, futureNull: null, futureObj: { a: [1, 2] } });
+    expect(cleanRecord('exercises', { id: 'e', name: 'X', unit: 'kg', rpe: 8 })).toMatchObject({ rpe: 8 });
+    expect(cleanRecord('workouts', { id: 'w', name: 'X', items: [], tag: 'a' })).toMatchObject({ tag: 'a' });
+  });
+  it('known fields always win and are still validated', () => {
+    const r = clean({ name: 5, entries: 'x', created: 'nope' });
+    expect(r.name).toBe('Workout');
+    expect(r.entries).toEqual([]);
+    expect(cleanRecord('sessions', { ...base, date: 'garbage' })).toBeNull();   // still dropped, extras never rescue a bad record
+  });
+  it('drops dangerous, huge, odd-named or non-JSON values', () => {
+    const polluted = JSON.parse('{"id":"s1","name":"x","date":"2026-12-01","entries":[],"__proto__":{"evil":1},"constructor":{"a":1},"ok":1}');
+    const r = cleanRecord('sessions', polluted)! as unknown as Record<string, unknown>;
+    expect(({} as Record<string, unknown>).evil).toBeUndefined();
+    expect(Object.keys(r)).not.toContain('constructor');
+    expect(Object.getPrototypeOf(r)).toBe(Object.prototype);
+    expect(r.ok).toBe(1);
+    const nestedBanned = JSON.parse('{"nested":{"__proto__":{"x":1}}}');
+    const r2 = clean({ big: 'x'.repeat(3000), 'bad key': 1, '1abc': 1, fn: () => 1, deep: { a: { b: { c: { d: { e: 1 } } } } }, inf: Infinity, ...nestedBanned });
+    for (const k of ['big', 'bad key', '1abc', 'fn', 'deep', 'inf']) expect(k in r2).toBe(false);
+  });
+  it('caps the number of unknown fields', () => {
+    const many = Object.fromEntries(Array.from({ length: 60 }, (_, i) => ['f' + String(i).padStart(2, '0'), i]));
+    expect(Object.keys(clean(many)).filter(k => k.startsWith('f')).length).toBe(20);
+  });
+  it('is stable: cleaning twice gives the same record', () => {
+    const once = clean({ futureNote: 'hi', garminId: '123' });
+    expect(cleanRecord('sessions', once)).toEqual(once);
+  });
+  it('survives cleanDb (import) too', () => {
+    const { db } = cleanDb({ exercises: [], workouts: [], sessions: [{ ...base, future: 'keep' }] })!;
+    expect((db.sessions[0] as unknown as Record<string, unknown>).future).toBe('keep');
   });
 });
