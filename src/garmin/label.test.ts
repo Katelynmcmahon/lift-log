@@ -42,6 +42,12 @@ describe('activityLine', () => {
     expect(activityLine(act({ durationSec: 3600 }))).toContain('1 h 00 min');
     expect(activityLine(act({ durationSec: 20 }))).toContain('1 min');
   });
+  it('a zero duration or zero calories is never shown (the watch reports 0 for "unknown")', () => {
+    const none = { start: null, durationSec: 0, calories: 0, avgHr: null, maxHr: null, distanceM: null };
+    expect(activityLine(act(none))).toBe('No details');
+    expect(activityLine(act({ ...none, calories: 300 }))).toBe('300 kcal');
+    expect(activityLine(act({ ...none, durationSec: 600 }))).toBe('10 min');
+  });
   it('nothing to show', () => {
     expect(activityLine(act({ start: null, durationSec: null, calories: null, avgHr: null, maxHr: null, distanceM: null }))).toBe('No details');
   });
