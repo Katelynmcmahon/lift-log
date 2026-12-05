@@ -18,6 +18,8 @@ class FakeBackend implements Backend {
   async signUp(email: string) { this.authCb({ uid: 'u1', email }); }
   async signOut() { this.authCb(null); }
   async resetPassword() {}
+  garminActListens: string[] = [];
+  listenGarminActivities(uid: string, cb: (c: Array<{ id: string; data?: unknown }>) => void) { this.garminActListens.push(uid); cb([]); return () => {}; }
   garminListens: string[] = [];
   listenGarmin(uid: string, cb: (c: Array<{ id: string; data?: unknown }>) => void) { this.garminListens.push(uid); cb([]); return () => {}; }
   listen(uid: string, coll: Coll, cb: (c: RemoteChange[]) => void) {
@@ -175,6 +177,25 @@ describe('sync engine with a fake Firestore', () => {
     expect(off).toBeTypeOf('function'); expect(a.backend.garminListens).toEqual(['u1']); expect(got).toEqual([[]]);
     expect(server.ids('exercises')).toEqual(['e1']);
     expect('writeGarmin' in a.backend).toBe(false);
+  });
+
+  it('the Garmin activities listener is read-only, needs a signed-in user and never touches the synced collections', async () => {
+    const server = new Server();
+    const a = device(server, dbWith(ex('e1', 'Bench')));
+    const writes: string[] = [];
+    const bk = a.backend as unknown as { write: (...x: unknown[]) => Promise<void>; remove: (...x: unknown[]) => Promise<void> };
+    const w = bk.write.bind(a.backend), rm = bk.remove.bind(a.backend);
+    bk.write = (u, c, id, d) => { writes.push(`write ${String(c)}`); return w(u, c, id, d); };
+    bk.remove = (u, c, id) => { writes.push(`remove ${String(c)}`); return rm(u, c, id); };
+    expect(a.engine.listenGarminActivities(() => {}, () => {})).toBeNull();     // signed out
+    await a.signIn();
+    const before = writes.length;
+    const got: unknown[] = [];
+    const off = a.engine.listenGarminActivities(c => got.push(c), () => {});
+    expect(off).toBeTypeOf('function'); expect(a.backend.garminActListens).toEqual(['u1']); expect(got).toEqual([[]]);
+    expect(writes.slice(before)).toEqual([]);                                  // listening wrote or removed nothing
+    expect(writes.every(x => /exercises|workouts|sessions/.test(x))).toBe(true);
+    expect('writeGarminActivities' in a.backend).toBe(false);
   });
 
   it('sign out stops syncing; signed-out state is reported', async () => {

@@ -19,6 +19,8 @@ export interface Backend {
   remove(uid: string, coll: Coll, id: string): Promise<void>;
   /** Read-only listener on users/{uid}/garmin (written only by the exporter). Called once per snapshot, even when empty. */
   listenGarmin?(uid: string, onChanges: (c: Array<{ id: string; data?: unknown }>) => void, onError: (e: unknown) => void): () => void;
+  /** Read-only listener on users/{uid}/garmin_activities (written only by the exporter). */
+  listenGarminActivities?(uid: string, onChanges: (c: Array<{ id: string; data?: unknown }>) => void, onError: (e: unknown) => void): () => void;
 }
 export interface SyncIO {
   getDb(): Db;
@@ -189,6 +191,9 @@ export function createSync(backend: Backend | null, io: SyncIO) {
     /** Read-only Garmin listener for the signed-in user (null when signed out or unsupported). */
     listenGarmin: (onChanges: (c: Array<{ id: string; data?: unknown }>) => void, onError: (e: unknown) => void): (() => void) | null =>
       user && backend?.listenGarmin ? backend.listenGarmin(user.uid, onChanges, onError) : null,
+    /** Read-only activities listener for the signed-in user (null when signed out or unsupported). */
+    listenGarminActivities: (onChanges: (c: Array<{ id: string; data?: unknown }>) => void, onError: (e: unknown) => void): (() => void) | null =>
+      user && backend?.listenGarminActivities ? backend.listenGarminActivities(user.uid, onChanges, onError) : null,
     syncNow: () => { lastError = ''; start(); notify(); },
     /** test hook: flush the debounce */
     flush: () => { clearTimeout(pushTimer); push(); }

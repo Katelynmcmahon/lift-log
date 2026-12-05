@@ -10,6 +10,7 @@ export const DRAFT_KEY = `liftlog${NS}.draft.v1`;
 export const EXPORTED_KEY = `liftlog${NS}.lastExport`;
 export const PUSHED_KEY = `liftlog${NS}.pushed.v1`;
 export const GARMIN_KEY = `liftlog${NS}.garmin.v1`;
+export const GARMIN_ACT_KEY = `liftlog${NS}.garminact.v1`;
 
 export const lsGet = (k: string): string | null => { try { return localStorage.getItem(k); } catch { return null; } };
 export const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* storage full or blocked */ } };
