@@ -30,3 +30,20 @@ export interface GarminData {
   synthetic: boolean;
   error: string;
 }
+
+/** One activity recorded by the watch (copied by the exporter; read-only here). Never carries a name, GPS or place. */
+export interface GarminActivity {
+  id: string;
+  /** Garmin's type key, lower-cased, untrusted text (use activityLabel to show it) */
+  type: string | null;
+  /** local calendar date, YYYY-MM-DD */
+  date: string;
+  /** local start time, HH:MM */
+  start: string | null;
+  durationSec: number | null;
+  calories: number | null;
+  avgHr: number | null;
+  maxHr: number | null;
+  distanceM: number | null;
+}
+export interface ActivityData { activities: GarminActivity[]; loaded: boolean; synthetic: boolean; error: string }
