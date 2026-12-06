@@ -5,5 +5,6 @@ import { lsGet, lsSet, lsDel, GARMIN_KEY, GARMIN_ACT_KEY } from '../lib/storage'
 
 export { useGarmin } from './store';
 export { useGarminActivities } from './activities';
+export { contextItems } from './context';
 connectGarmin(sync, { load: lsGet, save: lsSet, del: lsDel, key: GARMIN_KEY });
 connectActivities(sync, { load: lsGet, save: lsSet, del: lsDel, key: GARMIN_ACT_KEY });
