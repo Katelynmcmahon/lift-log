@@ -54,7 +54,7 @@ export function connectActivities(engine: ActivitiesEngine, io: GarminIO) {
     if (c && typeof c.uid === 'string' && c.months && typeof c.months === 'object') {
       const m = new Map<string, GarminActivity[]>();
       for (const [id, list] of Object.entries(c.months)) { const a = cleanActivitiesMonth(id, { activities: list }); if (a) m.set(id, a); }
-      months = m; cacheUid = c.uid; data = { ...EMPTY, loaded: true }; rebuild();
+      months = m; cacheUid = c.uid;   // kept aside: shown only once sign-in confirms it is THIS account
     }
   } catch { /* corrupt cache: ignore */ }
 
@@ -92,6 +92,7 @@ export function connectActivities(engine: ActivitiesEngine, io: GarminIO) {
       months = new Map(); io.del(io.key); cacheUid = null; data = { ...EMPTY, loaded: true }; emit(); return;
     }
     if (cacheUid && cacheUid !== s.uid) { months = new Map(); io.del(io.key); data = EMPTY; emit(); }
+    else if (cacheUid) rebuild({ loaded: true });                               // same account: show what was saved, right away (works offline)
     cacheUid = s.uid;
     unlisten = engine.listenGarminActivities(apply, fail);
     if (!unlisten) rebuild({ loaded: true });

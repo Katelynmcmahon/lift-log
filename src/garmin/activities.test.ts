@@ -7,8 +7,8 @@ const act = (id: string, date: string, over: Record<string, unknown> = {}) =>
   ({ id, type: 'running', date, start: '08:00', durationSec: 60, calories: 1, avgHr: 100, maxHr: 120, distanceM: 10, ...over });
 const month = (...a: ReturnType<typeof act>[]) => ({ activities: a });
 
-function fakeEngine(uid: string | null, enabled = true) {
-  const subs = new Set<() => void>(); let snap = { enabled, authReady: true, uid };
+function fakeEngine(uid: string | null, enabled = true, authReady = true) {
+  const subs = new Set<() => void>(); let snap = { enabled, authReady, uid };
   let onChanges: (c: GarminChange[]) => void = () => {}, onError: (e: unknown) => void = () => {};
   const unlisten = vi.fn(), listen = vi.fn();
   const engine: ActivitiesEngine = {
@@ -17,6 +17,7 @@ function fakeEngine(uid: string | null, enabled = true) {
     listenGarminActivities: (c, e) => { listen(); onChanges = c; onError = e; return unlisten; }
   };
   return { engine, unlisten, listen, push: (c: GarminChange[]) => onChanges(c), err: (e: unknown) => onError(e),
+    ready: () => { snap = { ...snap, authReady: true }; subs.forEach(f => f()); },
     setUid: (u: string | null) => { snap = { ...snap, uid: u }; subs.forEach(f => f()); } };
 }
 const memIO = (init: Record<string, string> = {}) => {
@@ -60,6 +61,14 @@ describe('activities store', () => {
       connectActivities(fakeEngine('u').engine, memIO({ k: bad }).io);
       expect(getActivities().activities).toEqual([]);
     }
+  });
+
+  it('the saved cache stays hidden until sign-in confirms it is this account', () => {
+    const cache = { uid: 'u1', months: { '2026-12': [act('syn-a', '2026-12-01')] } };
+    const f = fakeEngine('u1', true, false); connectActivities(f.engine, memIO({ k: JSON.stringify(cache) }).io);
+    expect(getActivities().activities).toEqual([]); expect(getActivities().loaded).toBe(false);
+    f.ready();
+    expect(getActivities().activities).toHaveLength(1); expect(getActivities().loaded).toBe(true);
   });
 
   it('a different account never sees the previous account’s cache', () => {

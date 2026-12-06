@@ -81,8 +81,8 @@ describe('freshness', () => {
 });
 
 /* ── store with a fake engine ── */
-function fakeEngine(uid: string | null, enabled = true) {
-  const subs = new Set<() => void>(); let snap = { enabled, authReady: true, uid };
+function fakeEngine(uid: string | null, enabled = true, authReady = true) {
+  const subs = new Set<() => void>(); let snap = { enabled, authReady, uid };
   let onChanges: (c: GarminChange[]) => void = () => {}, onError: (e: unknown) => void = () => {};
   const unlisten = vi.fn();
   const engine: GarminEngine = {
@@ -91,6 +91,7 @@ function fakeEngine(uid: string | null, enabled = true) {
     listenGarmin: (c, e) => { onChanges = c; onError = e; return unlisten; }
   };
   return { engine, unlisten, push: (c: GarminChange[]) => onChanges(c), err: (e: unknown) => onError(e),
+    ready: () => { snap = { ...snap, authReady: true }; subs.forEach(f => f()); },
     setUid: (u: string | null) => { snap = { ...snap, uid: u }; subs.forEach(f => f()); } };
 }
 const memIO = (init: Record<string, string> = {}) => {
@@ -130,6 +131,22 @@ describe('garmin store', () => {
     expect(getGarmin().days['2026-12-01'].steps).toBe(7); expect(getGarmin().loaded).toBe(true);
     f.push([{ id: '2026-12', data: { days: { '2026-12-01': day({ steps: 9 }) } } }]);
     expect(getGarmin().days['2026-12-01'].steps).toBe(9);
+  });
+
+  it('the saved cache stays hidden until sign-in confirms it is this account', () => {
+    const cache = { uid: 'u1', months: { '2026-12': { '2026-12-01': day({ steps: 7 }) } }, status: null };
+    const f = fakeEngine('u1', true, false); connectGarmin(f.engine, memIO({ k: JSON.stringify(cache) }).io);
+    expect(getGarmin().days).toEqual({}); expect(getGarmin().loaded).toBe(false);
+    f.ready();
+    expect(getGarmin().days['2026-12-01'].steps).toBe(7); expect(getGarmin().loaded).toBe(true);
+  });
+
+  it('a save waiting when the account changes is never written under the new account', () => {
+    const f = fakeEngine('u1'); const { m, io } = memIO(); connectGarmin(f.engine, io);
+    f.push([{ id: '2026-12', data: { days: { '2026-12-01': day({ steps: 7 }) } } }]);
+    f.setUid('u2'); vi.advanceTimersByTime(100);
+    expect(m.k === undefined || JSON.parse(m.k).uid === 'u1').toBe(true);
+    expect(m.k === undefined || JSON.parse(m.k).uid !== 'u2').toBe(true);
   });
 
   it('a different account never sees the previous account’s cache', () => {
