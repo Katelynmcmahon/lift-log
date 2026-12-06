@@ -41,7 +41,7 @@ export function setGarminForTest(d: Partial<GarminData> | null) {
 interface Cache { uid: string; months: Record<string, GarminDays>; status: GarminStatus | null }
 
 export function connectGarmin(engine: GarminEngine, io: GarminIO) {
-  let unlisten: (() => void) | null = null, curUid: string | null | undefined, cacheUid: string | null = null, saveTimer: ReturnType<typeof setTimeout> | undefined;
+  let unlisten: (() => void) | null = null, curUid: string | null | undefined, cacheUid: string | null = null, saveTimer: ReturnType<typeof setTimeout> | undefined, cachedStatus: GarminStatus | null = null;
 
   if (!engine.getSnapshot().enabled) { data = syntheticData(); months = {}; return () => {}; }   // preview/dev: sample data only
 
@@ -51,13 +51,16 @@ export function connectGarmin(engine: GarminEngine, io: GarminIO) {
     if (c && typeof c.uid === 'string' && c.months && typeof c.months === 'object') {
       const m: Record<string, GarminDays> = {};
       for (const [id, doc] of Object.entries(c.months)) { const d = cleanGarminMonth(id, { days: doc }); if (d) m[id] = d; }
-      months = m; cacheUid = c.uid; data = { ...EMPTY, status: cleanGarminStatus(c.status), loaded: true }; rebuild();
+      months = m; cacheUid = c.uid; cachedStatus = cleanGarminStatus(c.status);   // kept aside: shown only once sign-in confirms it is THIS account
     }
   } catch { /* corrupt cache: ignore */ }
 
   const persist = () => {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => { if (curUid) io.save(io.key, JSON.stringify({ uid: curUid, months, status: data.status } satisfies Cache)); }, 50);
+    const uid = curUid;
+    if (!uid) return;
+    const body = JSON.stringify({ uid, months, status: data.status } satisfies Cache);   // snapshot NOW, for THIS account
+    saveTimer = setTimeout(() => { if (curUid === uid) io.save(io.key, body); }, 50);
   };
   const apply = (changes: GarminChange[]) => {
     let status = data.status;
@@ -84,10 +87,12 @@ export function connectGarmin(engine: GarminEngine, io: GarminIO) {
     const s = engine.getSnapshot();
     if (!s.authReady || s.uid === curUid) return;
     unlisten?.(); unlisten = null; curUid = s.uid;
+    clearTimeout(saveTimer);                                                    // a pending save belongs to the previous account
     if (!s.uid) {                                                               // signed out: forget the health data on this device
       months = {}; io.del(io.key); cacheUid = null; data = { ...EMPTY, loaded: true }; emit(); return;
     }
-    if (cacheUid && cacheUid !== s.uid) { months = {}; io.del(io.key); data = EMPTY; }
+    if (cacheUid && cacheUid !== s.uid) { months = {}; io.del(io.key); data = EMPTY; cachedStatus = null; }
+    else if (cacheUid) rebuild({ status: cachedStatus, loaded: true });          // same account: show what was saved, right away (works offline)
     cacheUid = s.uid;
     unlisten = engine.listenGarmin(apply, fail);
     if (!unlisten) rebuild({ loaded: true });
