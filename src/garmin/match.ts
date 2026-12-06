@@ -5,7 +5,13 @@ import type { GarminActivity } from './types';
 export const STRENGTH_TYPES: readonly string[] = ['strength_training'];
 export const isStrength = (a: GarminActivity) => a.type != null && STRENGTH_TYPES.includes(a.type);
 
-export interface MatchSession { id: string; date: string; created?: number; garminId?: string }
+export interface MatchSession {
+  id: string; date: string; created?: number; garminId?: string;
+  /** activity ids the user unlinked from this session: never linked to it automatically again */
+  garminSkip?: readonly string[];
+  /** false when the session has no logged set (only used by planAutoLinks; absent = true) */
+  hasSets?: boolean;
+}
 export type ActivityState =
   | { kind: 'other' }
   | { kind: 'linked'; sessionId: string; dateMismatch: boolean }   // an explicit garminId points here
@@ -50,9 +56,34 @@ export function matchActivities(sessionsIn: readonly MatchSession[], activitiesI
     const cands = candidates.get(date) ?? [];
     if (!cands.length) { for (const a of acts) out.activities.set(a.id, { kind: 'placeholder' }); continue; }
     if (acts.length === 1 && cands.length === 1) {
+      if (cands[0].garminSkip?.includes(acts[0].id)) { out.activities.set(acts[0].id, { kind: 'placeholder' }); continue; }   // the user unlinked this pair: never re-pair it by itself
       out.activities.set(acts[0].id, { kind: 'single', sessionId: cands[0].id });
       out.sessions.set(cands[0].id, { activityId: acts[0].id, dateMismatch: false, byDate: true });
     } else for (const a of acts) out.activities.set(a.id, { kind: 'ambiguous', candidates: cands.length });
   }
   return out;
+}
+
+export interface AutoLinkPlan {
+  /** write `garminId` = activityId onto this session */
+  link: { sessionId: string; activityId: string }[];
+  /** remove the link from these sessions: their date no longer matches the activity's (no "skip" note, so they can re-match) */
+  drop: string[];
+}
+
+/** What to write so the data matches what History already shows. Only the unambiguous case is ever linked: exactly one unlinked
+ *  strength activity and exactly one unlinked logged workout (with at least one set) on that date, and the user has not
+ *  unlinked that pair before. Anything unclear (2+ workouts, 2+ activities) is left for the user to choose. Pure and idempotent:
+ *  applying the plan and planning again gives an empty plan. */
+export function planAutoLinks(sessions: readonly MatchSession[], activities: readonly GarminActivity[]): AutoLinkPlan {
+  const m = matchActivities(sessions, activities);
+  const hasSets = new Map(sessions.map(s => [s.id, s.hasSets !== false]));
+  const plan: AutoLinkPlan = { link: [], drop: [] };
+  for (const [activityId, st] of m.activities) {
+    if (st.kind === 'single' && hasSets.get(st.sessionId)) plan.link.push({ sessionId: st.sessionId, activityId });
+    if (st.kind === 'linked' && st.dateMismatch) plan.drop.push(st.sessionId);
+  }
+  plan.link.sort((a, b) => (a.sessionId < b.sessionId ? -1 : a.sessionId > b.sessionId ? 1 : 0));
+  plan.drop.sort();
+  return plan;
 }

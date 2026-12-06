@@ -16,6 +16,9 @@ export function cDate(s: unknown): string | null {
   const [y, m, d] = s.split('-').map(Number), t = new Date(y, m - 1, d);
   return t.getFullYear() === y && t.getMonth() === m - 1 && t.getDate() === d ? s : null;
 }
+/** The "don't auto-link these activities" list: valid ids only, no duplicates, the newest 20 kept. */
+export const cSkip = (v: unknown): string[] =>
+  Array.isArray(v) ? [...new Set(v.map(cId).filter((x): x is string => x !== null))].slice(-20) : [];
 const finite = (v: unknown): v is number => typeof v === 'number' && isFinite(v);
 
 /* Unknown fields. A newer app version may add fields this version has never heard of. The validator rebuilds every
@@ -27,7 +30,7 @@ const MAX_EXTRAS = 20, MAX_EXTRA_CHARS = 2000;
 const KNOWN: Record<Coll, Set<string>> = {
   exercises: new Set(['id', 'updatedAt', 'name', 'unit', 'label', 'archived']),
   workouts: new Set(['id', 'updatedAt', 'name', 'items']),
-  sessions: new Set(['id', 'updatedAt', 'workoutId', 'name', 'date', 'created', 'garminId', 'entries'])
+  sessions: new Set(['id', 'updatedAt', 'workoutId', 'name', 'date', 'created', 'garminId', 'garminSkip', 'entries'])
 };
 function jsonSafe(v: unknown, depth = 0): boolean {
   if (v === null || typeof v === 'string' || typeof v === 'boolean') return true;
@@ -105,6 +108,7 @@ export function cleanRecord<C extends Coll>(coll: C, r: unknown, idOverride?: st
       ...extra, id, ...updatedAt, workoutId: cId(r.workoutId), name: cStr(r.name, 100).trim() || 'Workout', date,
       ...(created != null ? { created } : {}),
       ...(cId(r.garminId) ? { garminId: cId(r.garminId)! } : {}),   // kept only when it is a valid id string
+      ...(cSkip(r.garminSkip).length ? { garminSkip: cSkip(r.garminSkip) } : {}),
       entries
     };
     return out as RecordOf<C>;

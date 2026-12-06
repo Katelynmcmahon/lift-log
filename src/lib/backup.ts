@@ -3,10 +3,11 @@ import { lsSet, EXPORTED_KEY } from './storage';
 import { today } from './format';
 import type { Db } from './types';
 
-/** The data as written to a backup file. `garminId` (a real Garmin activity id) is deliberately left out: links are
- *  re-created by the matcher, and a backup file you share or keep in the cloud should not carry Garmin identifiers. */
+/** The data as written to a backup file. `garminId` (a real Garmin activity id) and `garminSkip` (the ids you unlinked) are
+ *  deliberately left out: links are re-created by the matcher, and a backup file you share or keep in the cloud should not
+ *  carry Garmin identifiers. */
 export function exportable(db: Db): Db {
-  return { ...db, sessions: db.sessions.map(s => { if (!('garminId' in s)) return s; const { garminId: _g, ...rest } = s; return rest; }) };
+  return { ...db, sessions: db.sessions.map(s => { if (!('garminId' in s) && !('garminSkip' in s)) return s; const { garminId: _g, garminSkip: _k, ...rest } = s; return rest; }) };
 }
 
 /** Share (iOS) or download the data as a JSON file. Returns true if a file was exported. */

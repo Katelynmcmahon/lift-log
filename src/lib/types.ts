@@ -11,6 +11,8 @@ export interface Session {
   id: string; workoutId: string | null; name: string; date: string; created?: number; entries: Entry[]; updatedAt?: number;
   /** Optional link to an activity recorded by a watch/health service (an id string). Absent unless linked. */
   garminId?: string;
+  /** Activity ids the user unlinked from this workout: they are never auto-linked to it again (max 20, newest last). */
+  garminSkip?: string[];
 }
 export interface Db { v: 1; exercises: Exercise[]; workouts: Routine[]; sessions: Session[] }
 export type AnyRecord = Exercise | Routine | Session;
@@ -22,4 +24,5 @@ export interface DraftEntry { exId: string; sets: DraftSet[] }
 export interface DraftSession {
   id: string | null; workoutId: string | null; name: string; date: string; created?: number; entries: DraftEntry[];
   garminId?: string;
+  garminSkip?: string[];
 }

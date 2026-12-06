@@ -31,7 +31,7 @@ describe('buildHistoryRows', () => {
     expect(rows[0]).toMatchObject({ kind: 'session', garmin: { id: 'a1' }, byDate: false, dateMismatch: true });
   });
   it('no logged workout: a strength row without a note', () => {
-    expect(buildHistoryRows([], [A('a1', '2026-12-01')])[0]).toEqual({ kind: 'strength', key: 'a:a1', activity: A('a1', '2026-12-01') });
+    expect(buildHistoryRows([], [A('a1', '2026-12-01')])[0]).toEqual({ kind: 'strength', key: 'a:a1', activity: A('a1', '2026-12-01'), choices: [] });
   });
   it('ambiguous: a strength row with a note, sessions stay plain', () => {
     const rows = buildHistoryRows([S('s1', '2026-12-01'), S('s2', '2026-12-01')], [A('a1', '2026-12-01')]);
