@@ -5,7 +5,7 @@ import { deleteSession, upsertSession } from '../lib/actions';
 import { clearDraft, writeDraft } from '../lib/storage';
 import { exById, lastPerf, livePR } from '../lib/prs';
 import { fmt, fmtDate, num, setText, uid, unitText, weightHdr } from '../lib/format';
-import { contextItems, useGarmin } from "../garmin";
+import { contextItems, useGarmin } from '../garmin';
 import { toast } from '../lib/toast';
 import { ExercisePicker, Header } from '../components/common';
 import type { Nav } from '../nav';
@@ -70,7 +70,7 @@ export function SessionScreen({ init, nav }: { init: DraftSession; nav: Nav }) {
         <div className="grow"><label className="f" style={{ marginTop: 0 }}>Name (optional)</label>
           <input data-f="sname" value={sess.name} onChange={e => setSess(x => ({ ...x, name: e.target.value }))} placeholder="Workout" /></div>
       </div></div>
-      {ctx.length > 0 && <div className="muted" data-f="ctx" aria-label="How you were doing that day (Garmin)" style={{ margin: "-4px 2px 12px" }}>{ctx.map(c => c.label + " " + c.value).join(" · ")}</div>}
+      {ctx.length > 0 && <div className="muted" data-f="ctx" role="note" aria-label="How you were doing that day (Garmin)" style={{ margin: '-4px 2px 12px' }}>{ctx.map(c => c.label + ' ' + c.value).join(' · ')}</div>}
       {sess.entries.length ? sess.entries.map((en, i) => {
         const ex = exById(db, en.exId);
         if (!ex) return null;
