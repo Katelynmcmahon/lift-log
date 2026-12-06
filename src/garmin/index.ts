@@ -7,3 +7,4 @@ export { useGarmin } from './store';
 export { useGarminActivities } from './activities';
 connectGarmin(sync, { load: lsGet, save: lsSet, del: lsDel, key: GARMIN_KEY });
 connectActivities(sync, { load: lsGet, save: lsSet, del: lsDel, key: GARMIN_ACT_KEY });
+export { contextItems } from './context';
